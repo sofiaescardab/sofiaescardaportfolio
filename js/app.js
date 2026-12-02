@@ -1456,6 +1456,13 @@
     v.addEventListener('waiting', () => { clearTimeout(introWatch); introWatch = setTimeout(() => finishIntro(false), 2500); });
     v.addEventListener('playing', () => { clearTimeout(introWatch); introWatch = setTimeout(() => finishIntro(false), 9000); });
     v.addEventListener('ended', () => setTimeout(() => finishIntro(true), 350), { once: true });
+    // guardián: si el vídeo se queda congelado (red lenta, ahorro de energía de Safari…), lo reanuda; si sigue parado, entra directo
+    let lastT = -1, still = 0;
+    const guard = setInterval(() => {
+      if (state.introDone || v.ended) { clearInterval(guard); return; }
+      if (v.currentTime === lastT) { still++; if (still === 2) v.play().catch(() => {}); if (still >= 4) { clearInterval(guard); finishIntro(false); } }
+      else { still = 0; lastT = v.currentTime; }
+    }, 600);
     // campana de la DS justo cuando la consola se abre (si el navegador deja reproducir sonido)
     const ch = C.sound.chime; let rang = false;
     v.addEventListener('timeupdate', () => {
