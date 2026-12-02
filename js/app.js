@@ -1490,7 +1490,8 @@
     render();                                   // el menú se carga detrás del vídeo: al terminar no hay esperas ni saltos
     el.intro.insertAdjacentHTML('beforeend', `<button type="button" class="intro-skip">${esc(t('skipIntro'))}</button>`);
     $('.intro-skip', el.intro).addEventListener('click', () => finishIntro(false));
-    rotateGate(() => armIntro());               // en vertical, primero invita a girar; luego espera el toque para encender
+    el.introVideo.poster = '/assets/img/intro-poster.webp';   // tu frame del PSD mientras carga
+    rotateGate(() => startIntro());             // la intro arranca sola (en vertical, primero invita a girar)
   }
 
   /* ---------------------------------------------------------------
