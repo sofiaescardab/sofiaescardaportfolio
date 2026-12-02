@@ -1,0 +1,80 @@
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; }
+body {
+  background: #fff; color: #1a1a1a;
+  font-family: Helvetica, "Helvetica Neue", Arial, sans-serif;
+  min-height: 100vh; min-height: 100dvh;
+  display: grid; place-items: center; overflow: hidden;
+  -webkit-user-select: none; user-select: none;
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+}
+.stage { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.back { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: #1a1a1a; text-decoration: none; opacity: .5; }
+.back:hover { opacity: 1; }
+.hint { font-size: 10px; letter-spacing: .06em; text-transform: uppercase; opacity: .4; }
+.hint b { font-weight: 700; }
+@media (hover: none) { .hint { display: none; } }
+
+/* DS photo is 1024x1000; positions measured on it */
+.ds {
+  --w: min(100vw, calc((100vh - 40px) * 1.024));
+  --w: min(100vw, calc((100dvh - 40px) * 1.024));
+  width: var(--w); aspect-ratio: 1024 / 1000; position: relative;
+}
+/* phones in portrait: zoom into the screens (everything is playable by touch) */
+@media (max-aspect-ratio: 4/5) and (max-width: 700px) {
+  .stage { width: 100vw; overflow: hidden; }
+  .ds {
+    --w: min(205vw, calc((100vh - 30px) * 1.024));
+    --w: min(205vw, calc((100dvh - 30px) * 1.024));
+    flex: none;
+  }
+  .back { position: relative; z-index: 2; }
+}
+.shell { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.scr { position: absolute; background: #050507; overflow: hidden; }
+.scr.top { left: 29.59%; top: 8.4%;  width: 39.55%; height: 28.5%; }
+.scr.bot { left: 29.49%; top: 53.6%; width: 39.65%; height: 30.5%; }
+.scr canvas { width: 100%; height: 100%; display: block; touch-action: none; }
+.scr.bot canvas { cursor: crosshair; }
+@media (hover: hover) { .scr.bot canvas { cursor: none; } }
+.scr.top canvas { filter: grayscale(1) contrast(1.06); }
+
+/* stylus: tip sits exactly on the pointer */
+.stylus {
+  position: absolute; width: 3.2%; height: auto; aspect-ratio: 40 / 400;
+  transform-origin: 50% 0; transform: translate(-50%, 0) rotate(-32deg);
+  pointer-events: none; opacity: 0; transition: opacity .15s; z-index: 5;
+  filter: drop-shadow(6px 10px 6px rgba(0,0,0,.35));
+}
+.stylus.on { opacity: 1; }
+.stylus.down { transform: translate(-50%, 0) rotate(-32deg) scale(.97); filter: drop-shadow(2px 4px 2px rgba(0,0,0,.45)); }
+
+button {
+  -webkit-appearance: none; appearance: none; border: 0; background: transparent; cursor: pointer;
+  font: inherit; padding: 0; position: absolute; touch-action: none; -webkit-touch-callout: none;
+}
+button:focus { outline: none; }
+button:focus-visible { outline: 2px solid #ff2e88; outline-offset: 2px; }
+button::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: rgba(0,0,0,0); transition: background .06s; }
+button.is-down::after { background: rgba(0,0,0,.22); }
+
+.dpad { position: absolute; left: 9.77%; top: 58.8%; width: 12.7%; height: 12.4%; }
+.dp { width: 36%; height: 36%; }
+.dp.up    { left: 32%; top: 0;    height: 40%; border-radius: 10% 10% 0 0; }
+.dp.down  { left: 32%; bottom: 0; height: 40%; border-radius: 0 0 10% 10%; }
+.dp.left  { left: 0;   top: 32%;  width: 40%;  border-radius: 10% 0 0 10%; }
+.dp.right { right: 0;  top: 32%;  width: 40%;  border-radius: 0 10% 10% 0; }
+.dp::before { content: ""; position: absolute; inset: -20%; }
+
+.fb { width: 4.9%; aspect-ratio: 1; border-radius: 50%; transform: translate(-50%, -50%); }
+.fb.x { left: 82.2%; top: 58.3%; }
+.fb.y { left: 77.2%; top: 63.2%; }
+.fb.a { left: 87.3%; top: 63.2%; }
+.fb.b { left: 82.3%; top: 68.4%; }
+.fb::before { content: ""; position: absolute; inset: -18%; border-radius: 50%; }
+
+.sb { width: 2.8%; aspect-ratio: 1; border-radius: 50%; transform: translate(-50%, -50%); }
+.sb.start  { left: 76.6%; top: 79.5%; }
+.sb.select { left: 76.6%; top: 84.6%; }
+.sb::before { content: ""; position: absolute; inset: -60% -60% -60% -60%; border-radius: 50%; }

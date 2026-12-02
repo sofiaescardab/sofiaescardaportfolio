@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<title>Cámara encendida — Sofía Escarda</title>
+<link rel="preload" href="ds.jpg" as="image">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main class="stage">
+  <a class="back" href="https://sofiaescardaportfolio.com/inicio">← Volver</a>
+
+  <div class="ds" id="ds">
+    <img class="shell" src="ds.jpg" alt="" draggable="false">
+    <div class="scr top"><canvas id="top"></canvas></div>
+    <div class="scr bot"><canvas id="bot" aria-label="Pantalla táctil"></canvas></div>
+
+    <div class="dpad">
+      <button class="dp up" data-btn="up" aria-label="Arriba"></button>
+      <button class="dp left" data-btn="left" aria-label="Izquierda"></button>
+      <button class="dp right" data-btn="right" aria-label="Derecha"></button>
+      <button class="dp down" data-btn="down" aria-label="Abajo"></button>
+    </div>
+    <button class="fb x" data-btn="x" aria-label="X"></button>
+    <button class="fb y" data-btn="y" aria-label="Y"></button>
+    <button class="fb a" data-btn="a" aria-label="A"></button>
+    <button class="fb b" data-btn="b" aria-label="B"></button>
+    <button class="sb start" data-btn="start" aria-label="Start"></button>
+    <button class="sb select" data-btn="select" aria-label="Select"></button>
+
+    <!-- DS Lite stylus (lime, like the console) -->
+    <svg class="stylus" id="stylus" viewBox="0 0 40 400" aria-hidden="true">
+      <defs>
+        <linearGradient id="sb" x1="0" x2="1"><stop offset="0" stop-color="#7f9418"/><stop offset=".35" stop-color="#d4ea5a"/><stop offset=".55" stop-color="#b6cf2c"/><stop offset="1" stop-color="#6d7f12"/></linearGradient>
+        <linearGradient id="st" x1="0" x2="1"><stop offset="0" stop-color="#555"/><stop offset=".4" stop-color="#bbb"/><stop offset="1" stop-color="#444"/></linearGradient>
+      </defs>
+      <path d="M20 0 L26 34 L14 34 Z" fill="url(#st)"/>
+      <rect x="13" y="30" width="14" height="360" rx="5" fill="url(#sb)"/>
+      <rect x="13" y="372" width="14" height="22" rx="5" fill="#9cb321"/>
+      <rect x="16" y="40" width="2" height="330" rx="1" fill="rgba(255,255,255,.55)"/>
+    </svg>
+  </div>
+
+  <p class="hint">ratón en la pantalla de abajo · flechas · <b>Z</b> A · <b>X</b> B · <b>enter</b> start · <b>shift</b> micro</p>
+</main>
+
+<script src="engine.js"></script>
+<script src="art.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
