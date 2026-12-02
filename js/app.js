@@ -1384,9 +1384,16 @@
     const v = el.introVideo; if (!v || !el.intro || el.intro.hidden) return false;
     if (el.ds.hidden || el.ds.classList.contains('v')) { v.classList.remove('aligned'); v.removeAttribute('style'); return false; }
     const R = el.ds.getBoundingClientRect();
-    const w = R.width / VID_DS.w, h = w * VID_DS.vh / VID_DS.vw;
-    Object.assign(v.style, { left: (R.left - VID_DS.l * w) + 'px', top: (R.top - VID_DS.t * h) + 'px', width: w + 'px', height: h + 'px' });
+    const w = R.width / VID_DS.w, h = w * VID_DS.vh / VID_DS.vw, l = R.left - VID_DS.l * w, tp = R.top - VID_DS.t * h;
+    // si el vídeo encajado con la DS no cabe en la ventana, empieza entero (sin cortar la funda) y se acerca
+    // suavemente hasta su sitio en el último segundo y medio: al terminar coincide exacto con la DS
+    const fw = Math.min(innerWidth, innerHeight * VID_DS.vw / VID_DS.vh), fh = fw * VID_DS.vh / VID_DS.vw, fl = (innerWidth - fw) / 2, ft = (innerHeight - fh) / 2;
+    const fits = l >= -1 && tp >= -1 && l + w <= innerWidth + 1 && tp + h <= innerHeight + 1;
+    const d = v.duration || 5.04, x = Math.min(1, Math.max(0, (v.currentTime - (d - 1.8)) / 1.5)), p = fits || v.ended ? 1 : x * x * (3 - 2 * x);
+    const L = (a, b) => (a + (b - a) * p) + 'px';
+    Object.assign(v.style, { left: L(fl, l), top: L(ft, tp), width: L(fw, w), height: L(fh, h) });
     v.classList.add('aligned');
+    if (!fits && !v.ended && !alignIntro.raf) alignIntro.raf = requestAnimationFrame(() => { alignIntro.raf = 0; alignIntro(); });
     return true;
   }
   addEventListener('resize', () => { if (el.intro && !el.intro.hidden) alignIntro(); });
