@@ -759,7 +759,7 @@
     showDS();
     const p = P[i];
     // orden al pasar de idea en idea con << >> (el de tu antigua web); las que no están en la lista van al final
-    const ORDER = ['revolut', 'darin', 'education-pays', 'squeeze-it', 'jungle', 'disney-belleza', 'ecoembes', 'direccion-de-arte'];
+    const ORDER = ['darin', 'revolut', 'education-pays', 'squeeze-it', 'jungle', 'disney-belleza', 'ecoembes', 'direccion-de-arte'];
     const NAV = ORDER.map(id => P.find(x => x.id === id)).filter(Boolean).concat(P.filter(x => !ORDER.includes(x.id)));
     const j = NAV.indexOf(P[i]);
     const prev = NAV[(j - 1 + NAV.length) % NAV.length], next = NAV[(j + 1) % NAV.length];
