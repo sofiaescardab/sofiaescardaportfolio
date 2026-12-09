@@ -45,7 +45,7 @@
   const UI = {
     es: {
       ideas: 'Ideas', chat: 'CHAT', user: 'Usuario', gb: 'Versión Game Boy', ds: 'Versión DS', mini: 'Minijuego',
-      projects: 'Ideas', contact: 'Contacto', tbHome: 'DS', userInfo: 'Información usuario', allProjects: 'Todos los proyectos',
+      projects: 'Ideas', contact: 'Contacto', tbHome: 'DS', userInfo: 'Información usuario', userInfoShort: 'Sobre mí', readMore: 'Sigue leyendo', prevIdea: 'Anterior', nextIdea: 'Siguiente', allIdeas: 'Todas las ideas', allProjects: 'Todos los proyectos',
       expandVideo: 'Ampliar vídeo', expandBoard: 'Ampliar board', expandImage: 'Ampliar imagen', viewGallery: 'Ver galería',
       info: 'Info', more: 'Más', sound: 'Sonido', play: 'Reproducir vídeo',
       videoSoon: 'Vídeo disponible próximamente', imgError: 'Imagen no disponible',
@@ -60,7 +60,7 @@
     },
     en: {
       ideas: 'Ideas', chat: 'CHAT', user: 'Profile', gb: 'Game Boy version', ds: 'DS version', mini: 'Minigame',
-      projects: 'Ideas', contact: 'Contact', tbHome: 'DS', userInfo: 'User info', allProjects: 'All projects',
+      projects: 'Ideas', contact: 'Contact', tbHome: 'DS', userInfo: 'User info', userInfoShort: 'About', readMore: 'Keep reading', prevIdea: 'Previous', nextIdea: 'Next', allIdeas: 'All ideas', allProjects: 'All projects',
       expandVideo: 'Expand video', expandBoard: 'Expand board', expandImage: 'Expand image', viewGallery: 'View gallery',
       info: 'Info', more: 'More', sound: 'Sound', play: 'Play video',
       videoSoon: 'Video coming soon', imgError: 'Image not available',
@@ -329,6 +329,9 @@
     if (el.quick.open) el.quick.close();
     if (el.viewer.open) closeViewer(true);
     if (r.name !== 'game') closeGame();
+    if (r.name !== 'idea' && r.name !== 'user') mFicha(null);
+    // móvil: cada sección nueva empieza arriba (no hereda el scroll de la ficha anterior)
+    if (prev && (prev.name !== r.name || prev.id !== r.id) && document.body.classList.contains('v-mode') && !finePointer()) scrollTo(0, 0);
     switch (r.name) {
       case 'ideas': viewIdeas(prev); break;
       case 'idea': viewProject(r.id); break;
@@ -814,10 +817,31 @@
         <p class="body">${esc(tx(p.text))}</p>
         ${link}
         ${credits ? `<dl class="credits">${credits}</dl>` : ''}${awards}${note}
-      </article>`, 'scr-text ui');
+      </article>
+      <button type="button" class="m-more" aria-label="${t('readMore')}">${t('readMore')} &darr;</button>`, 'scr-text ui');
       watchScroll($('.info', b), b);
+      $('.m-more', b).addEventListener('click', () => { const f = $('#m-ficha'); if (f) f.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'start' }); });
+      // móvil en vertical: la ficha completa, cómoda de leer, debajo de la consola (con scroll natural)
+      mFicha(`<article class="mf-body">
+        <h2 class="mf-title">${esc(title(p))}</h2>
+        <p class="meta">${meta}</p>
+        <p class="body">${esc(tx(p.text))}</p>
+        ${link}
+        ${credits ? `<dl class="credits">${credits}</dl>` : ''}${awards}${note}
+      </article>
+      <nav class="mf-nav" aria-label="${t('allIdeas')}">
+        <a href="/idea/${prev.id}/">&lt;&lt; ${t('prevIdea')}</a>
+        <a href="/ideas/" data-back>${t('allIdeas')}</a>
+        <a href="/idea/${next.id}/">${t('nextIdea')} &gt;&gt;</a>
+      </nav>`);
     }
     setTitle();
+  }
+  function mFicha(html) {
+    let f = $('#m-ficha');
+    if (!html) { if (f) f.remove(); return; }
+    if (!f) { f = document.createElement('section'); f.id = 'm-ficha'; f.className = 'm-ficha'; el.ds.after(f); }
+    f.innerHTML = html;
   }
   const ZOOM_ICO = `<img class="zoom-ico" src="/assets/img/ampliar.png" alt="" aria-hidden="true" width="18" height="18" draggable="false">`;
   function linkify(text, link) {
@@ -1055,6 +1079,7 @@
       <img class="fill cover" src="/assets/img/usuario-top.webp" alt="${esc(S.name)}" draggable="false">
       ${nav('', '<a href="/" data-back>BACK</a>', '')}`, 'img-scr user-top');
     screen(el.bottom, `<div class="about" tabindex="0">${tx(S.about).map(x => `<p>${esc(x)}</p>`).join('')}</div>`, 'scr-profile ui');
+    mFicha(`<article class="mf-body mf-about"><h2 class="mf-title">${esc(S.name)}</h2>${tx(S.about).map(x => `<p class="body">${esc(x)}</p>`).join('')}<p class="mf-mail"><a href="/chat/">${t('contact')} &gt;&gt;</a></p></article>`);
   }
   function viewChat() {
     showDS();
@@ -1370,7 +1395,8 @@
   function prefetchSoon() {
     // cuando el navegador está libre, adelanta lo más probable: estuche, cartuchos y la DS vertical
     if (prefetched) return; prefetched = true;
-    warmCase();
+    // los vídeos del estuche, cuando la intro ya ha terminado (no compiten con ella)
+    const warmLater = () => state.introDone ? warmCase() : setTimeout(warmLater, 800); warmLater();
     const list = ['/assets/img/estuche-abierto.webp', '/assets/img/estuche-cerrado.webp', SHELL.vert.src, '/assets/cart/_back.webp', ...carts().map(c => c.cart)];
     const run = () => { list.forEach((src, i) => setTimeout(() => { const im = new Image(); im.decoding = 'async'; im.src = src; }, i * 80)); };
     if (window.requestIdleCallback) requestIdleCallback(run, { timeout: 4000 }); else setTimeout(run, 2000);
@@ -1387,9 +1413,16 @@
   function alignIntro() {
     const v = el.introVideo; if (!v || !el.intro || el.intro.hidden) return false;
     if (alignIntro.anim) { alignIntro.anim.cancel(); alignIntro.anim = null; }
-    if (el.ds.hidden || el.ds.classList.contains('v')) { v.classList.remove('aligned'); v.removeAttribute('style'); return false; }
+    const crop = el.ds.classList.contains('crop');
+    if (el.ds.hidden || (el.ds.classList.contains('v') && !crop)) { v.classList.remove('aligned'); v.removeAttribute('style'); return false; }
     const R = el.ds.getBoundingClientRect();
-    const w = R.width / VID_DS.w, h = w * VID_DS.vh / VID_DS.vw, l = R.left - VID_DS.l * w, tp = R.top - VID_DS.t * h;
+    let w, h, l, tp;
+    if (crop) {
+      // móvil vertical: la DS del vídeo se acerca hasta que su pantalla de arriba coincide con la de la DS vertical
+      const Wd = 0.775 * R.width / 0.402, Hd = Wd * 990 / 1014;
+      const dl = R.left + 0.5005 * R.width - 0.493 * Wd, dt = R.top + 0.231 * R.height - 0.224 * Hd;
+      w = Wd / VID_DS.w; h = w * VID_DS.vh / VID_DS.vw; l = dl - VID_DS.l * w; tp = dt - VID_DS.t * h;
+    } else { w = R.width / VID_DS.w; h = w * VID_DS.vh / VID_DS.vw; l = R.left - VID_DS.l * w; tp = R.top - VID_DS.t * h; }
     // el vídeo se coloca UNA vez en su sitio final (encima de la DS); nada de cambiar su tamaño mientras se reproduce
     Object.assign(v.style, { left: l + 'px', top: tp + 'px', width: w + 'px', height: h + 'px', transformOrigin: '0 0', transform: '' });
     v.classList.add('aligned');
@@ -1432,6 +1465,20 @@
     }
     document.body.classList.remove('in-intro');
     setTimeout(() => { intro.hidden = true; v.pause(); v.removeAttribute('src'); v.load(); }, 700);
+  }
+  /* Móvil vertical: la DS de la interfaz aparece exactamente sobre la DS del vídeo (misma pantalla de arriba)
+     y crece hasta su sitio. Es una imagen completa: nunca se ve el borde del vídeo. */
+  function growFromVideo(v) {
+    const vr = v.getBoundingClientRect(), ds = el.ds.getBoundingClientRect(), ui = el.top.getBoundingClientRect();
+    const db = { l: vr.left + VID_DS.l * vr.width, t: vr.top + VID_DS.t * vr.height, w: VID_DS.w * vr.width, h: VID_DS.h * vr.height };
+    const vs = { l: db.l + 0.292 * db.w, t: db.t + 0.078 * db.h, w: 0.402 * db.w };       // pantalla de arriba de la DS del vídeo
+    const s = vs.w / ui.width;
+    el.ds.style.transformOrigin = `${ui.left - ds.left}px ${ui.top - ds.top}px`;
+    el.ds.animate([
+      { transform: `translate(${vs.l - ui.left}px, ${vs.t - ui.top}px) scale(${s})`, opacity: 0 },
+      { transform: `translate(${vs.l - ui.left}px, ${vs.t - ui.top}px) scale(${s})`, opacity: 1, offset: 0.3 },
+      { transform: 'none', opacity: 1 }
+    ], { duration: 1100, easing: 'cubic-bezier(.5,0,.2,1)' });
   }
   const INTRO_SRC = '/assets/video/opening.mp4#t=0.001';
   /* «Pulsa para encender»: la DS espera en su funda (primer fotograma del vídeo) hasta que la persona toca.
@@ -1507,7 +1554,7 @@
      Quien prefiera no girarlo tiene una opción pequeña para seguir en vertical (se recuerda en la sesión). */
   let gate = null;
   function rotateGate(onDone) {
-    const need = () => portraitPhone.matches && !sessionStorage.getItem('portraitOK');
+    const need = () => false;   // móvil: nunca se bloquea pidiendo girar (la DS abierta es vertical; en vertical sus pantallas son el doble de grandes)
     const close = () => { if (!gate) return; gate.remove(); gate = null; document.body.classList.remove('gated'); const f = onDone; onDone = null; f && f(); };
     if (!need()) { onDone && onDone(); return; }
     if (!gate) {

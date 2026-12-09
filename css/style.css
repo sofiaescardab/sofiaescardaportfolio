@@ -561,3 +561,75 @@ body.gated .topbar, body.gated .sound, body.gated .intro-skip { visibility: hidd
   -webkit-mask: url('../assets/img/estuche.webp') 0 0 / calc(100% * 1084 / 541) 100% no-repeat; mask: url('../assets/img/estuche.webp') 0 0 / calc(100% * 1084 / 541) 100% no-repeat; }
 .lid-out .lid-sheen, .lid-out .lid-shade {
   -webkit-mask: url('../assets/img/estuche-cerrado.webp') 0 0 / 100% 100% no-repeat; mask: url('../assets/img/estuche-cerrado.webp') 0 0 / 100% 100% no-repeat; }
+
+
+/* =====================================================================
+   MÓVIL (dic 2026): la DS abierta es vertical, así que el móvil en vertical es la experiencia principal.
+   · Textos de interfaz a 16 px (la fuente de la DS solo es nítida a 16/32).
+   · Proyectos: la pantalla de abajo es la portada del texto; la ficha completa se lee debajo, con scroll natural.
+   · Zonas táctiles de 44 px aunque el objeto se vea pequeño.
+   ===================================================================== */
+.tb-short { display: none; }
+.m-ficha, .m-more { display: none; }
+@media (max-width: 760px), (orientation: portrait) and (max-width: 1024px), (max-height: 500px) {
+  :root { --ui: 16px; }
+  .topbar-left a, .lang button { min-height: 44px; display: inline-flex; align-items: center; }
+  .sound { font-size: 16px; min-height: 44px; }
+}
+@media (max-width: 430px) { .tb-long { display: none; } .tb-short { display: inline; } .topbar-left { gap: 16px; } }
+@media (max-width: 340px) { .topbar-left { gap: 11px; } .lang { gap: .25em; } }
+/* botones físicos de la DS (horizontal): zona táctil ampliada e invisible */
+@media (pointer: coarse) {
+  .hw { overflow: visible; }
+  .hw::after { content: ''; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%); }
+}
+/* proyectos en el móvil vertical */
+@media (orientation: portrait) and (max-width: 760px), (orientation: landscape) and (max-height: 500px) {
+  body.v-mode .m-ficha { display: block; }
+  body.m-mode .m-ficha { display: block; width: min(100%, 560px); margin: -6px auto 0; padding: 8px max(24px, env(safe-area-inset-left)) calc(40px + var(--safe-b)); scroll-margin-top: calc(var(--bar) + var(--safe-t) + 8px); }
+  body.m-mode .ds.crop .scr-text .info { overflow: hidden; }
+  body.m-mode .ds.crop .scr-text .info .body { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+  body.m-mode .ds.crop .scr-text .info > :not(h1):not(.meta):not(.body) { display: none; }
+  body.m-mode .ds.crop .scr-text .scroll-hint { display: none; }
+  body.m-mode .ds.crop .m-more { display: block; position: absolute; left: 0; right: 0; bottom: 0; z-index: 4; padding: 10px 0 12px; font-size: var(--ds-s); line-height: var(--ds-s); text-transform: uppercase; background: linear-gradient(rgba(255,255,255,0), #fff 45%); -webkit-font-smoothing: none; }
+  body.m-mode .ds.crop .scr-profile .about { overflow: hidden; -webkit-mask: linear-gradient(#000 70%, transparent); mask: linear-gradient(#000 70%, transparent); }
+  .m-ficha .mf-title { font-weight: normal; font-size: var(--ds-l); line-height: var(--ds-l); margin: 0 0 12px; text-transform: uppercase; -webkit-font-smoothing: none; text-wrap: balance; }
+  .m-ficha .meta { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0 0 20px; font-size: var(--ds-s); line-height: var(--ds-s); text-transform: uppercase; color: var(--ink-soft); -webkit-font-smoothing: none; }
+  .m-ficha .body, .m-ficha .note, .m-ficha .credits dd, .m-ficha .awards { font-size: 16px; line-height: 26px; word-spacing: 4px; -webkit-font-smoothing: none; text-wrap: pretty; }
+  .m-ficha .body { margin: 0 0 18px; }
+  .m-ficha .credits { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 18px; margin: 26px 0 0; }
+  .m-ficha .credits dt { margin-bottom: 4px; }
+  .m-ficha .sub { margin-top: 28px; }
+  .m-ficha .ext-link a { color: var(--ink); text-underline-offset: 4px; }
+  .m-ficha .mf-nav { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; margin: 36px 0 0; padding-top: 18px; border-top: 1px solid var(--line); font-size: var(--ds-s); line-height: var(--ds-s); text-transform: uppercase; -webkit-font-smoothing: none; }
+  .m-ficha .mf-nav a { text-decoration: none; min-height: 44px; display: flex; align-items: center; }
+  .m-ficha .mf-nav a:nth-child(2) { justify-content: center; color: var(--ink-soft); }
+  .m-ficha .mf-nav a:last-child { justify-content: flex-end; }
+  .m-ficha .mf-mail a { font-size: var(--ds-s); text-transform: uppercase; text-decoration: none; display: inline-flex; min-height: 44px; align-items: center; -webkit-font-smoothing: none; }
+}
+
+/* móvil vertical: el sonido vive bajo la consola, dentro de la página (nunca tapa pantallas ni textos) */
+@media (orientation: portrait) and (max-width: 760px) {
+  body.m-mode .sound { position: absolute; right: auto; bottom: auto; left: 50%; transform: translateX(-50%); padding: 0 12px;
+    top: calc(var(--bar) + var(--safe-t) + 4px + min(100vw, 560px) * 1747 / 900 + 2px); }
+  body.m-mode .m-ficha { margin-top: 40px; }
+  body.in-intro .sound, body.gated .sound { visibility: hidden; }
+}
+
+/* ---- correcciones tras la revisión independiente ---- */
+@media (max-width: 760px), (max-height: 500px) {
+  html, body { overflow-x: clip; }                       /* el lienzo del estuche (con su sombra) nunca provoca scroll lateral */
+  .lib-back { min-height: 44px; min-width: 64px; display: inline-flex; align-items: center; justify-content: center; }
+  .topbar-left a { padding-left: 6px; padding-right: 6px; margin: 0 -6px; }
+  .lang button { padding: 0 6px; }
+  .m-ficha .body, .m-ficha .note { text-align: left; }
+  .m-ficha .ext-link a, .m-ficha .note a { display: inline-block; padding: 12px 0; }
+  .pc-copy { font-size: 14px; padding: 12px 12px 10px; }
+  body.m-mode .ds.crop .m-more { min-height: 44px; }
+}
+/* móvil en horizontal: la DS vertical de las ideas cabe entera; la ficha legible queda debajo */
+@media (orientation: landscape) and (max-height: 500px) {
+  .ds.v { width: min(64vw, calc((100dvh - 12px) * 1920 / 2174)); }
+  .tb-long { display: none; } .tb-short { display: inline; }
+  .m-ficha { width: min(100% - 48px, 620px); margin: 24px auto 0; padding: 0 0 calc(40px + var(--safe-b)); }
+}

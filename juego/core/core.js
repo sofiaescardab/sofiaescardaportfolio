@@ -184,7 +184,7 @@ function newPerson(c) { return { blinkIn: rnd(0.5, 3), blink: 0, blinkT: -1, gaz
 
 export function reset() {
   Object.assign(G, { live: false, callT: 0, sleep: 0, boredom: 0.05, idleS: 0, micro: 0, microIn: 4, asleepT: -1, jolt: 0, nod: 0, susp: 0, strikes: 0, calm: 0, watch: 0, watchK: 0, watchNext: rnd(38, 52),
-    ask: null, askNext: rnd(28, 40), held: null, drinking: 0, sips: 2, phoneUp: false, phoneBuzz: 0, buzzIn: rnd(26, 34), lampOn: false, micOpenT: 0, hover: null,
+    ask: null, askNext: rnd(28, 40), held: null, engage: 0, drinking: 0, sips: 2, phoneUp: false, phoneBuzz: 0, buzzIn: rnd(26, 34), lampOn: false, micOpenT: 0, hover: null,
     line: Math.floor(Math.random() * SCRIPT.length), lineT: 0, forced: null, quiet: false, voiceGap: 1, joined: [false, false, false, false, false, false], freeze: false, glitch: 0,
     note: null, noteT: 0, toast: null, toastT: 0, hrNext: rnd(32, 50), hrUsed: [], hrAfter: false, end: null, stats: { sips: 0, phone: 0, picks: 0, sleeps: 0, mic: 0, answers: 0 }, hint: {}, warned: {}, sched: [] });
   G.mic = false; G.soundOn = soundOn; G.P = CAST.map(newPerson); G.pointer.last = performance.now(); if (R) { G.pointer.x = R.bot[0] * 0.62; G.pointer.y = R.bot[1] * 0.86; } setLine(false);
@@ -210,7 +210,7 @@ function startKick(reason) {
   after(5.0, showEnd);
 }
 function startWin() {
-  clearAsk(); G.phase = 'ending'; G.live = false; G.asleepT = -1; G.micro = 0; G.end = { kind: 'won', at: MEETING }; G.held = null;
+  clearAsk(); G.phase = 'ending'; G.live = false; G.asleepT = -1; G.micro = 0; G.end = { kind: 'won', at: MEETING }; G.held = null; G.phoneUp = false;
   say(0, 'Bueno, pues lo dejamos aquí. Gracias, equipo.');
   after(3.1, () => say(3, 'Gracias. Hasta luego.'));
   after(4.4, () => say(2, 'Chao, chao.'));
@@ -229,7 +229,7 @@ function strike(reason) {
   G.held = null; if (G.phoneUp) { G.phoneUp = false; SFX.flip(); }
   if (G.strikes >= 3) { startKick(reason); return; }
   say(0, pickNew('boss' + reason, BOSS[reason]));
-  note(G.strikes === 1 ? 'Primer aviso. Ramón se ha dado cuenta.' : 'Segundo aviso. Uno más y estás fuera.', 3.6, true);
+  note(G.strikes === 1 ? 'Primer aviso.' : 'Segundo aviso.', 2.6, true);
   if (Math.random() < 0.6) { G.hrNext = Math.min(G.hrNext, rnd(6, 9)); G.hrAfter = true; }
 }
 function startAsk(d) { const q = pickNew('ask', QUESTIONS); say(0, q); G.ask = { t: 0, dur: 7 - 2 * d, q }; SFX.warn(); }
@@ -250,8 +250,10 @@ function rules(dt) {
   if (G.toastT > 0) { G.toastT -= dt; if (G.toastT <= 0) G.toast = null; }
   if (!G.live) return;
   G.calm = Math.max(0, G.calm - dt);
-  const el = G.T - G.startT, d = Math.min(1, el / MEETING), ease = sstep(0, 25, el), busy = !!(G.held || G.drinking || G.phoneUp);
-  const fun = G.held ? (OBJECTS[G.held].fun ?? 0.075) : busy ? 0.075 : 0;
+  // an open object only entertains while you actually use it: each tap is a gesture that lasts a moment
+  G.engage = Math.max(0, (G.engage || 0) - dt / 1.8);
+  const el = G.T - G.startT, d = Math.min(1, el / MEETING), ease = sstep(0, 25, el), using = G.held && G.engage > 0.05, busy = !!(using || G.drinking);
+  const fun = G.drinking ? 0.075 : using ? (OBJECTS[G.held].fun ?? 0.075) : 0;
   G.boredom = clamp(G.boredom + dt * (busy ? -fun : (0.011 + 0.018 * d) * (0.45 + 0.55 * ease)), 0, 1);
   const idle = (performance.now() - G.pointer.last) / 1000;
   if (G.asleepT < 0) {
@@ -261,7 +263,7 @@ function rules(dt) {
   G.sleep = Math.min(1, G.boredom + G.idleS);
   if (G.sleep > 0.55 && G.asleepT < 0) { G.microIn -= dt; if (G.microIn <= 0) { G.micro = 0.55; G.microIn = rnd(2.2, 4.5) * (1.5 - G.sleep); } }
   G.micro = Math.max(0, G.micro - dt);
-  if (G.sleep > 0.8 && !G.warned.s) { G.warned.s = 1; note('Te estás quedando dormida…', 3.2, true); SFX.warn(); }
+  if (G.sleep > 0.8 && !G.warned.s) { G.warned.s = 1; note('Te duermes.', 2.4, true); SFX.warn(); }
   if (G.sleep < 0.6) G.warned.s = 0;
   if (G.sleep >= 1 && G.asleepT < 0 && !G.calm) { G.asleepT = 0; SFX.fail(); G.stats.sleeps++; }
   if (G.asleepT >= 0) { G.asleepT += dt; if (G.asleepT > 1.6) { G.asleepT = -1; G.boredom = 0.4; G.idleS = 0; G.sleep = 0.4; G.jolt = 1; SFX.wake(); strike('sleep'); } }
@@ -269,17 +271,15 @@ function rules(dt) {
   G.watch = Math.max(0, G.watch - dt); G.watchK += ((G.watch > 0 ? 1 : 0) - G.watchK) * Math.min(1, dt * 3);
   G.micOpenT = G.mic ? G.micOpenT + dt : 0;
   const noise = G.mic && !G.ask && curLine()[0] !== 5 ? (busy ? 0.06 : 0.018) : 0;
-  const rate = ((G.held ? (OBJECTS[G.held].risk ?? 0.05) : 0) + (G.phoneUp ? 0.11 : 0) + noise) * (1 + 1.3 * G.watchK);
+  const rate = ((G.held && OBJECTS[G.held].kind === 'grab' ? (OBJECTS[G.held].risk ?? 0.05) : 0) + (G.phoneUp ? 0.11 : 0) + noise) * (1 + 1.3 * G.watchK);
   G.susp = rate > 0 ? Math.min(1, G.susp + rate * (1 + 0.9 * d) * dt) : Math.max(0, G.susp - dt * 0.055);
   if (G.susp > 0.75 && !G.warned.x) { G.warned.x = 1; note('Ramón está mirando.', 2.6, true); SFX.warn(); }
   if (G.susp < 0.5) G.warned.x = 0;
   if (G.susp >= 1 && !G.calm) { G.susp = 0.35; strike(G.phoneUp ? 'phone' : 'busy'); }
   if (!G.ask) { G.askNext -= dt; if (G.askNext <= 0 && el > 25 && !G.calm && G.asleepT < 0) { startAsk(d); G.askNext = rnd(30, 46) * (1.15 - 0.4 * d); } }
   else { G.ask.t += dt; if (G.mic) endAsk(true); else if (G.ask.t > G.ask.dur) endAsk(false); }
-  if (el > 7 && !G.stats.picks && !G.stats.sips && !G.phoneUp) hintOnce('touch', 'Toca algo de la mesa. Lo que sea.');
-  if (G.held && G.susp > 0.6) hintOnce('drop' + G.stats.picks, 'Suelta lo que tienes.', 2.6);
-  if (G.mic && G.micOpenT > 4 && !G.ask) hintOnce('mic' + G.stats.mic, 'Mejor silencia el micro.', 2.8);
-  if (G.phoneUp) { G.phoneRead = (G.phoneRead || 0) + dt; if (G.phoneRead > 0.1 && G.phoneRead < 0.15) note('Es Coco con jersey. Tu madre no quiere que contestes. Quiere que lo mires, nada más.', 3.4); } else G.phoneRead = 0;
+  if (el > 7 && !G.stats.picks && !G.stats.sips && !G.phoneUp) hintOnce('touch', 'Toca algo.', 2.2);
+  if (G.phoneUp) { G.phoneRead = (G.phoneRead || 0) + dt; if (G.phoneRead > 0.1 && G.phoneRead < 0.15) {} } else G.phoneRead = 0;
   G.hrNext -= dt; if (G.hrNext <= 0) { hrNotify(); G.hrNext = rnd(38, 62); }
   G.buzzIn -= dt; if (G.buzzIn < 0 && !G.phoneUp) { G.phoneBuzz = 0.8; SFX.buzz(); G.buzzIn = rnd(30, 45); } G.phoneBuzz = Math.max(0, G.phoneBuzz - dt);
   if (el >= MEETING && G.phase === 'call') startWin();
@@ -321,14 +321,21 @@ function voices(dt) {
 
 /* ---------- interactions ---------- */
 export function setMic(open, quiet) { G.mic = open; if (!quiet) { (open ? SFX.micOn : SFX.micOff)(); if (open) G.stats.mic++; } }
+// touching something on the desk opens it full screen; it stays open until «Volver a la mesa»
 function pick() {
-  if (G.drinking) return;
-  if (G.held) { G.held = null; SFX.put(); return; }
+  if (G.drinking || G.held) return;
   const id = G.hover; if (!id) return; const o = OBJECTS[id];
   if (o.kind === 'lamp') { G.lampOn = !G.lampOn; SFX.lamp(); G.boredom = Math.max(0, G.boredom - 0.04); return; }
-  if (o.kind === 'phone') { G.phoneUp = !G.phoneUp; SFX.flip(); if (G.phoneUp) G.stats.phone++; return; }
-  if (o.kind === 'cup') { if (G.sips > 0) { G.drinking = 0.0001; SFX.pick(); note(pick1(['El café ya está tibio.', 'Un sorbo. No arregla nada, pero queda bien.', 'Sabe a lunes. Y es jueves.']), 2.6); } else note('Ya no queda café.', 2.2); return; }
-  G.held = id; G.stats.picks++; SFX.pick();
+  G.held = id; G.engage = 0; SFX.pick();
+  if (o.kind === 'phone') { G.phoneUp = true; G.stats.phone++; SFX.flip(); }
+  else if (o.kind === 'grab') G.stats.picks++;
+}
+export function closeObject() { if (!G.held || G.drinking) return; if (G.held === 'phone') { G.phoneUp = false; SFX.flip(); } else SFX.put(); G.held = null; G.engage = 0; }
+function useOpen(x, y) {
+  if (!G.held) return;
+  if (R.backRect && inRect(x, y, R.backRect)) return closeObject();
+  if (G.held === 'mug') { if (G.drinking) return; if (G.sips > 0) { G.drinking = 0.0001; SFX.pick(); } return; }
+  if (R.openTap && R.openTap(G.held, x, y)) { G.engage = 1; G.idleS = 0; }
 }
 function drink(dt) {
   if (!G.drinking) return; G.drinking += dt;
@@ -355,7 +362,7 @@ function shell() {
       </div>
       <div class="scr bot" id="botScr"><canvas id="botC" class="px"></canvas>
         <section class="card cBot" id="wBot"><div class="cbg"></div>
-          <div class="copy cv" id="copy"><p><span>Sois seis en una videollamada.</span><span>Cinco tienen algo que decir.</span><span>Tú, algo que disimular.</span></p><p class="nat"><span>Haz lo que quieras con tu tiempo.</span><span>Siempre que parezca que es suyo.</span></p><p><span>Tres avisos y estás fuera.</span></p></div>
+          <div class="copy cv" id="copy"><p><span>Cinco tienen algo que decir.</span><span>Tú, algo que disimular.</span></p><p><span>Tres avisos y fuera.</span></p></div>
           <div class="meta" id="meta"></div>
           <button class="join cv wait" id="joinBtn"><span id="joinTx">Unirse a la reunión</span></button>
           <a class="toPf" id="toPf" href="/" target="_top">Volver al portfolio</a>
@@ -401,10 +408,10 @@ function showEnd() {
   document.documentElement.dataset.end = won ? 'won' : 'lost';
   document.querySelector('#wTop h1').innerHTML = won ? 'Has<br>sobrevivido<br>a la reunión.' : 'Te han sacado<br>de la<br>llamada.';
   $('tagTx').textContent = won ? 'reunión finalizada' : 'desconectado';
-  $('copy').innerHTML = won ? '<p class="one"><span>Mañana</span><span>tienes otra.</span></p>' : `<p class="nat"><span>Has aguantado ${dur(secs)}</span><span>de una reunión de ${dur(MEETING)}.</span></p><p class="nat"><span>Ya te lo resume por mail</span><span>la de RRHH.</span></p>`;
-  const bits = [`Récord <b>${fmt(Math.max(best, secs))}</b>`, `Avisos <b>${G.strikes}/3</b>`, `Café <b>${G.stats.sips}/2</b>`, `Móvil <b>${G.stats.phone}</b>`];
+  $('copy').innerHTML = won ? '<p class="one"><span>Mañana</span><span>tienes otra.</span></p>' : `<p class="nat"><span>Has aguantado ${dur(secs)}</span><span>de ${dur(MEETING)}.</span></p>`;
+  const bits = [`Récord <b>${fmt(Math.max(best, secs))}</b>`];
   if (!won && G.end.reason) bits.unshift(`<b>${WHY[G.end.reason]}</b>`);
-  $('meta').innerHTML = bits.map(b => `<span>${b}</span>`).join('') + (isBest && secs > 0 ? '<span class="nb">Nuevo récord</span>' : '');
+  $('meta').innerHTML = bits.map(b => `<span>${b}</span>`).join('');
   $('joinTx').textContent = won ? 'Volver a jugar' : 'Volver a entrar';
   cards('end');
 }
@@ -418,7 +425,7 @@ function input() {
   botC.addEventListener('pointerdown', e => {
     e.preventDefault(); audio(); const [x, y] = toLogical(e, botC, R.bot); G.pointer.x = x; G.pointer.y = y; G.pointer.last = performance.now(); G.pointer.down = true;
     if ((G.phase === 'call' || G.phase === 'ending') && inRect(x, y, R.micRect)) { setMic(!G.mic); return; }
-    if (G.live) { G.hover = R.hit(x, y); pick(); }
+    if (G.live) { if (G.held) useOpen(x, y); else { G.hover = R.hit(x, y); pick(); } }
   });
   ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => botC.addEventListener(ev, () => { G.pointer.down = false; }));
   topC.addEventListener('pointerdown', e => { const [x, y] = toLogical(e, topC, R.top); if (R.soundRect && inRect(x, y, R.soundRect) && G.phase !== 'welcome' && G.phase !== 'end') { audio(); setSound(!soundOn); } });
@@ -428,7 +435,7 @@ function input() {
   });
   document.addEventListener('pointerdown', () => stylus.classList.add('down')); document.addEventListener('pointerup', () => stylus.classList.remove('down'));
   $('joinBtn').addEventListener('click', () => { audio(); SFX.ui(); goLobby(); });
-  document.addEventListener('keydown', e => { if (e.key === 'Enter' && (G.phase === 'welcome' || G.phase === 'end')) { audio(); goLobby(); } if ((e.key === 'm' || e.key === 'M') && G.live) { audio(); setMic(!G.mic); } });
+  document.addEventListener('keydown', e => { if (e.key === 'Enter' && (G.phase === 'welcome' || G.phase === 'end')) { audio(); goLobby(); } if ((e.key === 'm' || e.key === 'M') && G.live) { audio(); setMic(!G.mic); } if ((e.key === 'Escape' || e.key === 'Backspace') && G.live) closeObject(); });
 }
 
 /* ========================= LOOP ========================= */
@@ -453,7 +460,7 @@ export async function boot(renderer) {
   await document.fonts.load('40px Coolvetica').catch(() => {});
   await R.init(API);
   goWelcome(); $('joinBtn').classList.remove('wait'); loop();
-  window._dbg = { G, step: (n = 1, dt = 1 / 60) => { for (let i = 0; i < n; i++) frame(dt); }, goLobby, strike, startWin, get state() { return { phase: G.phase, live: G.live, sleepV: G.sleep, susp: G.susp, strikes: G.strikes, T: G.T, startT: G.startT, endKind: G.end && G.end.kind, ask: G.ask && G.ask.q, watch: G.watch, askNext: G.askNext, cap: curLine()[1], noteTx: G.note ? G.note.text : '' }; }, setMic: v => setMic(v), set: (k, v) => { G[k] = v; }, use: id => { if (!G.live) return; G.hover = id; pick(); }, drop: () => { if (G.held) pick(); } };
+  window._dbg = { G, step: (n = 1, dt = 1 / 60) => { for (let i = 0; i < n; i++) frame(dt); }, goLobby, strike, startWin, get state() { return { phase: G.phase, live: G.live, sleepV: G.sleep, susp: G.susp, strikes: G.strikes, T: G.T, startT: G.startT, endKind: G.end && G.end.kind, ask: G.ask && G.ask.q, watch: G.watch, askNext: G.askNext, cap: curLine()[1], noteTx: G.note ? G.note.text : '' }; }, setMic: v => setMic(v), set: (k, v) => { G[k] = v; }, use: id => { if (!G.live) return; G.hover = id; pick(); }, drop: () => closeObject(), act: () => { if (!G.held) return; const r = R.openRect; useOpen(r[0] + r[2] * (0.35 + Math.random() * 0.4), r[1] + r[3] * (0.3 + Math.random() * 0.4)); } };
 }
 
 /* ========================= PIXEL HELPERS shared by the pixel renderers ========================= */

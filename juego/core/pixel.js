@@ -1,9 +1,11 @@
 // pixel.js — renderer for the two pixel versions. Same layout logic, two art directions:
 //   v01 «indie monocromático»: 1-bit, ink and paper, ordered dither, editorial inverted labels
 //   v02 «Game Boy en grises»: four flat greys, chunky 160 px screens, double-ruled windows
+import { makeCloseup } from './closeup.js';
 import { G, CAST, OBJECTS, MEETING, curLine, fmt, text, textW, wrap, ditherRect, bayer, loadFont, loadSheet, spr, clamp, rnd, SFX, note } from './core.js';
 
 const KEYS = ['ramon', 'javi', 'marta', 'pau', 'guest', 'tu'];
+const NAME = ['Ramón', 'Javi MacBook Pro', 'iPhone de Marta', 'Pau', 'Invitado', 'Tú'];
 export function makePixelRenderer(V, base = './') {
   const GB = V === 'v02';
   const top = GB ? [160, 112] : [256, 180], bot = GB ? [160, 120] : [256, 192];
@@ -17,8 +19,12 @@ export function makePixelRenderer(V, base = './') {
   const L = GB ? { lamp: [22, 42], toast: [64, 44], mags: [108, 42], mug: [144, 46], phone: [18, 82], polish: [50, 84], buds: [84, 92], parcel: [132, 86] }
                : { lamp: [30, 42], toast: [96, 44], mags: [166, 40], mug: [228, 48], phone: [30, 118], polish: [82, 120], buds: [128, 136], parcel: [208, 124] };
   const sprOf = id => id === 'mug' ? (G.sips > 0 ? 'mug' : 'mug_empty') : id === 'phone' ? (G.phoneUp ? 'phone_up' : 'phone') : id === 'lamp' ? (G.lampOn ? 'lamp_on' : 'lamp') : id;
-  R.micRect = GB ? [112, 106, 46, 12] : [182, 174, 70, 15];
-  R.soundRect = GB ? [118, 101, 12, 10] : [196, 163, 16, 15];
+  R.micRect = GB ? [140, 104, 18, 14] : [230, 170, 22, 18];
+  R.openRect = GB ? [2, 29, 156, 73] : [2, 17, 252, 150];
+  R.backRect = GB ? [2, 104, 18, 14] : [4, 170, 22, 18];
+  const CU = makeCloseup({ ink: C.ink, paper: C.paper, upper: GB });
+  R.openTap = (id, x, y) => CU.tap(id, x, y);
+  R.soundRect = GB ? [146, 99, 12, 11] : [236, 162, 16, 16];
   R.hit = (x, y) => { let best = null, bd = 1e9; for (const id in L) { const f = MS.f[sprOf(id)]; if (!f) continue; const [cx, cy] = L[id], w = f[2], h = f[3]; if (Math.abs(x - cx) < w / 2 + 2 && Math.abs(y - cy) < h / 2 + 2) { const d = Math.hypot(x - cx, y - cy); if (d < bd) { bd = d; best = id; } } } return best; };
 
   R.init = async () => { await loadFont(); FONTH = 7; RS = await loadSheet(base + 'retratos'); MS = await loadSheet(base + 'mesa'); R.meta = await (await fetch(base + 'retratos.json')).json(); };
@@ -87,8 +93,7 @@ export function makePixelRenderer(V, base = './') {
     if (G.phase === 'lobby') return lobby(g, t);
     if (G.phase === 'connect') { text(g, 'Conectando con la reunión…', W / 2, H / 2 - 8, C.paper, 'center'); const bw = GB ? 60 : 90, n = Math.floor((t * 6) % 10); for (let k = 0; k < 10; k++) { g.fillStyle = k <= n ? C.paper : (GB ? C.dark : C.ink); g.fillRect(W / 2 - bw / 2 + k * (bw / 10), H / 2 + 4, bw / 10 - 1, 3); } if (!GB) { g.fillStyle = C.paper; } return; }
     // header
-    const blink = Math.floor(t * 1.6) % 2; g.fillStyle = C.paper; if (blink) g.fillRect(3, 3, 3, 3); text(g, 'REC', 9, 2, C.paper);
-    text(g, GB ? 'SYNC SEMANAL' : 'Sync semanal', W / 2, 2, C.paper, 'center'); text(g, `10:${String(2 + Math.floor(G.callT / 60)).padStart(2, '0')}`, W - 3, 2, C.paper, 'right');
+    const blink = Math.floor(t * 1.6) % 2; g.fillStyle = C.paper; if (blink) g.fillRect(3, 3, 3, 3); text(g, `10:${String(2 + Math.floor(G.callT / 60)).padStart(2, '0')}`, W - 3, 2, C.paper, 'right');
     const spk = curLine()[0];
     tiles.forEach(([x, y, w, h], i) => {
       if (!G.joined[i]) { g.fillStyle = GB ? C.dark : C.ink; g.fillRect(x, y, w, h); if (!GB) { g.fillStyle = C.paper; for (let k = 0; k < w; k += 3) g.fillRect(x + k, y, 1, 1), g.fillRect(x + k, y + h - 1, 1, 1); } return; }
@@ -101,12 +106,10 @@ export function makePixelRenderer(V, base = './') {
       if (s.frozen > 0 || G.freeze) { for (let r = 0; r < 4; r++) { const yy = y + ((t * 40 + r * 17) % h) | 0; g.drawImage(g.canvas, x, yy, w, 2, x + (r % 2 ? 3 : -3), yy, w, 2); } }
       g.restore();
       // chrome: name chip, mic, speaking frame, weak connection
-      const name = GB ? CAST[i].short.toUpperCase().slice(0, 9) : CAST[i].name;
+      const name = GB ? CAST[i].short.toUpperCase().slice(0, 9) : (NAME[i] || CAST[i].name);
       const muted = CAST[i].you ? !G.mic : CAST[i].open ? false : !(spk === i);
       const cw = chip(g, name, x + 1, y + h - FONTH - 4, true);
-      if (muted) spr(g, MS, 'i_micoff', x + cw + 5, y + h - FONTH + (GB ? -1 : 0));
       if (spk === i && !(s.frozen > 0)) { g.fillStyle = C.paper; g.fillRect(x, y, w, 1); g.fillRect(x, y + h - 1, w, 1); g.fillRect(x, y, 1, h); g.fillRect(x + w - 1, y, 1, h); if (Math.floor(t * 6) % 2) { g.fillRect(x + w - 8, y + 3, 1, 3); g.fillRect(x + w - 6, y + 2, 1, 5); g.fillRect(x + w - 4, y + 3, 1, 3); } }
-      if (s.weak) chip(g, GB ? 'MALA CONEX.' : 'Conexión inestable', x + 1, y + 1, false);
     });
     // captions
     const cl = curLine();
@@ -114,11 +117,7 @@ export function makePixelRenderer(V, base = './') {
       lines.forEach((ln, k) => { const y = TT.cap + k * (FONTH + 3); if (!GB) { g.fillStyle = C.ink; g.fillRect(2, y - 1, W - 4, FONTH + 3); } text(g, ln, 4, y, C.paper); });
       if (page === 0) { const nw = textW(who + ':'); g.fillStyle = C.paper; g.fillRect(3, TT.cap - 1, nw + 2, FONTH + 2); text(g, who + ':', 4, TT.cap, C.ink); } }
     // control bar
-    const by = TT.bar; g.fillStyle = GB ? C.dark : C.ink; g.fillRect(0, by, W, H - by); if (!GB) { g.fillStyle = C.paper; g.fillRect(0, by, W, 1); }
-    const icons = [G.mic ? 'i_mic' : 'i_micoff', 'i_cal', G.soundOn === false ? 'i_spkoff' : 'i_spk'];
-    const bx = GB ? 70 : 112; icons.forEach((n, k) => { const x = bx + k * (GB ? 14 : 22), y = by + (GB ? 3 : 4); box(g, x - 2, y - 1, GB ? 12 : 16, GB ? 9 : 11, C.paper, C.paper); spr(g, MS, n, x + (GB ? 4 : 6), y + 4); });
-    const hx = GB ? 116 : 186; g.fillStyle = C.paper; g.fillRect(hx, by + (GB ? 2 : 3), GB ? 22 : 34, GB ? 9 : 11); text(g, GB ? 'FIN' : 'Colgar', hx + (GB ? 11 : 17), by + (GB ? 3 : 5), C.ink, 'center');
-    text(g, GB ? fmt(Math.min(MEETING, Math.max(0, G.T - G.startT)) * (G.live ? 1 : 0)) : 'Sync semanal', 4, by + (GB ? 3 : 5), C.paper);
+    { const [sx, sy, sw, sh] = R.soundRect; spr(g, MS, G.soundOn === false ? 'i_spkoff' : 'i_spk', sx + sw / 2, sy + sh / 2); }
     // HR notification
     if (G.toast) { const tw = GB ? 104 : 150, th = GB ? 30 : 34, tx = W - tw - 3, ty = TT.gy + 2; win(g, tx, ty, tw, th);
       spr(g, MS, G.toast.app === 'Correo' ? 'i_mail' : 'i_cal', tx + (GB ? 9 : 9), ty + (GB ? 8 : 8)); text(g, GB ? G.toast.app.toUpperCase() : G.toast.app, tx + (GB ? 16 : 17), ty + (GB ? 5 : 5), C.ink);
@@ -139,92 +138,11 @@ export function makePixelRenderer(V, base = './') {
   }
 
 
-  // ---------- ACCIONES: cada objeto se usa de verdad (uñas, bolitas de miga, paquete, revista, auricular) ----------
-  // Una viñeta en primer plano sobre la mesa; avanza sola y más rápido si mueves el lápiz. Lo que haces deja huella.
-  const A = { id: null, t: 0, k: 0, last: [0, 0], game: -1, nails: 0, balls: 0, pops: 0, page: 1, opened: false };
-  const NAMES = { polish: 'Pintándote las uñas', toast: 'Haciendo bolitas de miga', parcel: 'Abriendo el paquete', mags: 'Hojeando una revista', buds: 'Con un auricular puesto' };
-  R.actionLabel = () => A.id && NAMES[A.id];
-  function resetIfNew() { if (A.game !== G.startT) { Object.assign(A, { game: G.startT, nails: 0, balls: 0, pops: 0, page: 1, opened: false, id: null }); } }
+  // ---------- what you did stays on the desk: painted nails, crumb balls ----------
   function marks(g, W, H) {
-    if (!G.live && G.phase !== 'ending') return; resetIfNew();
-    const ink = C.ink;
-    // uñas pintadas en la mano izquierda
-    if (A.nails) { const hx = GB ? 28 : 44, hy = H - (GB ? 14 : 22); g.fillStyle = ink; for (let k = 0; k < Math.min(5, A.nails); k++) g.fillRect(hx - 8 + k * 4, hy - 9 - (k === 2 ? 1 : 0), 2, 2); }
-    // bolitas de miga junto a la tostada
+    if (!G.live && G.phase !== 'ending') return; CU.fresh(); const A = CU.state, ink = C.ink;
+    if (A.nails || A.coat > 1) { const hx = GB ? 28 : 44, hy = H - (GB ? 14 : 22); g.fillStyle = ink; for (let k = 0; k < (A.coat > 1 ? 5 : A.nails); k++) g.fillRect(hx - 8 + k * 4, hy - 9 - (k === 2 ? 1 : 0), 2, 2); }
     if (A.balls) { const [tx, ty] = L.toast; for (let k = 0; k < Math.min(12, A.balls); k++) { const x = tx - 14 + (k % 6) * 5, y = ty + (GB ? 12 : 16) + Math.floor(k / 6) * 4; g.fillStyle = ink; g.fillRect(x, y, 3, 2); g.fillRect(x + 1, y - 1, 1, 1); } }
-  }
-  function action(g, W, H, t, dt) {
-    resetIfNew();
-    const id = G.held; if (!NAMES[id]) return;
-    if (A.id !== id) { A.id = id; A.t = 0; A.k = 0; }
-    const mv = Math.hypot(G.pointer.x - A.last[0], G.pointer.y - A.last[1]); A.last = [G.pointer.x, G.pointer.y];
-    const speed = 1 + Math.min(2, mv / 3);                      // mover el lápiz acelera la acción
-    A.t += dt * speed;
-    const vw = GB ? 92 : 132, vh = GB ? 52 : 70, vx = Math.round((W - vw) / 2), vy = GB ? 30 : 40;
-    win(g, vx, vy, vw, vh);
-    g.save(); g.beginPath(); g.rect(vx + 2, vy + 2, vw - 4, vh - 4); g.clip();
-    const cx = vx + vw / 2, cy = vy + vh / 2, ink = C.ink, paper = C.paper, sc = GB ? 0.7 : 1;
-    const R2 = (x, y, w, h, c = ink) => { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), Math.max(1, Math.round(w)), Math.max(1, Math.round(h))); };
-    const frame = (x, y, w, h) => { R2(x, y, w, 1); R2(x, y + h - 1, w, 1); R2(x, y, 1, h); R2(x + w - 1, y, 1, h); };
-    if (id === 'polish') {
-      // mano abierta, cuatro dedos y el pulgar; el pincel pasa de uña en uña
-      const per = 1.6, n = Math.min(5, Math.floor(A.t / per)), f = (A.t % per) / per;
-      if (n > A.k) { A.k = n; A.nails = Math.max(A.nails, n); SFX.pick(); if (n === 5) note(pick(['Cinco uñas. Cero diapositivas.', 'Uñas listas. Nadie lo ha notado. Aún.', 'Secando. Como la reunión.']), 2.8); }
-      const hx = cx - 30 * sc, hy = cy + 8 * sc;
-      R2(hx, hy, 46 * sc, 16 * sc, paper); frame(hx, hy, 46 * sc, 16 * sc);                 // palma
-      for (let k = 0; k < 4; k++) { const fx = hx + 4 * sc + k * 10 * sc, fh = (k === 1 || k === 2 ? 22 : 18) * sc, fy = hy - fh + 1; R2(fx, fy, 7 * sc, fh, paper); frame(fx, fy, 7 * sc, fh);
-        const painted = k < n || (k === n && n < 5 && f > 0.5); if (painted) R2(fx + 1, fy + 1, 5 * sc, 5 * sc); else frame(fx + 1, fy + 1, 5 * sc, 5 * sc); }
-      const tx = hx + 46 * sc, ty = hy + 2; R2(tx - 1, ty, 12 * sc, 7 * sc, paper); frame(tx - 1, ty, 12 * sc, 7 * sc); if (n >= 5) R2(tx + 6 * sc, ty + 1, 4 * sc, 5 * sc);
-      // pincel
-      if (n < 5) { const k = Math.min(3, n), bx = hx + 4 * sc + k * 10 * sc + 3 * sc + Math.sin(t * 18) * 1.5, by = hy - (k === 1 || k === 2 ? 22 : 18) * sc - 2;
-        R2(bx - 1, by - 18 * sc, 3, 16 * sc); R2(bx, by - 2, 1, 3); }
-      // frasco
-      const bx2 = vx + vw - 22 * sc, by2 = vy + 10; R2(bx2, by2 + 8, 12 * sc, 14 * sc); R2(bx2 + 3 * sc, by2, 6 * sc, 8); ditherRect(g, Math.round(bx2 + 2), Math.round(by2 + 11), Math.round(8 * sc), 6, 0.5, paper);
-    } else if (id === 'toast') {
-      // la tostada pierde el borde y la miga se convierte en bolitas
-      const per = 2.2, n = Math.floor(A.t / per), f = (A.t % per) / per;
-      if (n > A.k) { A.k = n; A.balls++; SFX.tap(); if (A.balls === 6) note('Seis bolitas. Una por cada punto del orden del día.', 2.8); }
-      const tx = vx + 10, ty = vy + 10, tw = 52 * sc, th = 44 * sc, bite = Math.min(14, A.balls * 1.5);
-      R2(tx, ty, tw, th); ditherRect(g, Math.round(tx + 3), Math.round(ty + 3), Math.round(tw - 6 - bite), Math.round(th - 6), 0.25, paper);
-      R2(tx + tw - bite - 3, ty + 3, bite, th - 6, paper);                                   // el borde arrancado
-      for (let k = 0; k < 6; k++) R2(tx + tw - bite + (k * 7) % Math.max(1, bite), ty + 6 + k * 6 * sc, 1, 1);
-      // la bolita que estás haciendo, entre dos dedos
-      const rx = vx + vw - 40 * sc, ry = cy, r = 2 + f * 4; R2(rx - 12, ry - 14, 9, 22, paper); frame(rx - 12, ry - 14, 9, 22); R2(rx + 10, ry - 14, 9, 22, paper); frame(rx + 10, ry - 14, 9, 22);
-      const wob = Math.sin(t * 20) * 1.5; R2(rx + 2 - r + wob, ry + 6 - r, r * 2, r * 2); R2(rx + 2 - r + 1 + wob, ry + 6 - r + 1, 1, 1, paper);
-      for (let k = 0; k < Math.min(8, A.balls); k++) R2(vx + vw - 46 * sc + k * 5, vy + vh - 8, 3, 3);
-    } else if (id === 'parcel') {
-      // solapas que se abren y plástico de burbujas que vas explotando
-      const open = Math.min(1, A.t / 1.2), cols = GB ? 5 : 7, rows = 3, total = cols * rows;
-      if (open >= 1 && !A.opened) { A.opened = true; note(pick(['Plástico de burbujas. El mejor día del trimestre.', 'Segunda mano. Primera alegría.']), 2.6); }
-      const pops = open < 1 ? 0 : Math.min(total, Math.floor((A.t - 1.2) / 0.45));
-      if (pops > A.pops) { A.pops = pops; SFX.pick(); }
-      const bw = vw - 30, bh = vh - 22, bx = vx + 15, by = vy + 14;
-      R2(bx, by, bw, bh); R2(bx + 2, by + 2, bw - 4, bh - 4, paper);
-      const fl = Math.round((1 - open) * (bw / 2)); R2(bx, by - 2, fl, bh + 2); R2(bx + bw - fl, by - 2, fl, bh + 2);   // solapas
-      if (open >= 1) for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) { const k = r * cols + c, x = bx + 6 + c * ((bw - 12) / cols), y = by + 6 + r * ((bh - 10) / rows), d = Math.round(Math.min((bw - 12) / cols, (bh - 10) / rows) - 3);
-        if (k < pops) { R2(x + d / 2 - 1, y + d / 2, 3, 1); } else { frame(x, y, d, d); R2(x + 1, y + 1, 1, 1); } }
-      if (pops >= total && A.k === 0) { A.k = 1; note('Ni una burbuja viva. Ramón sigue hablando.', 2.6); }
-    } else if (id === 'mags') {
-      // revista abierta: pasas páginas
-      const per = 1.8, n = Math.floor(A.t / per), f = (A.t % per) / per;
-      if (n > A.k) { A.k = n; A.page += 2; SFX.flip(); }
-      const pw = 46 * sc, ph = 50 * sc, mx = cx, my = vy + 8;
-      R2(mx - pw, my, pw * 2, ph); R2(mx - pw + 1, my + 1, pw * 2 - 2, ph - 2, paper); R2(mx, my, 1, ph);
-      for (let side = -1; side <= 1; side += 2) { const x0 = side < 0 ? mx - pw + 5 : mx + 5; R2(x0, my + 5, pw - 10, 12); ditherRect(g, Math.round(x0 + 1), Math.round(my + 6), Math.round(pw - 12), 10, side < 0 ? 0.5 : 0.25, paper);
-        for (let l = 0; l < 6; l++) R2(x0, my + 21 + l * 4, (pw - 10) * (l === 5 ? 0.5 : 1), 1); }
-      const turn = f < 0.25 ? f / 0.25 : 0; if (turn > 0) { const w = Math.round(pw * (1 - turn)); R2(mx, my, w, ph); R2(mx, my + 1, Math.max(0, w - 1), ph - 2, paper); }
-      text(g, GB ? 'P.' + A.page : 'pág. ' + A.page, mx + pw - 2, my + ph - FONTH - 2, ink, 'right');
-    } else if (id === 'buds') {
-      // un auricular en la oreja (escondido tras el pelo) y la música que solo oyes tú
-      const ex = cx - 20 * sc, ey = cy + 2;
-      R2(ex - 10, ey - 16, 22, 30, paper); frame(ex - 10, ey - 16, 22, 30); frame(ex - 5, ey - 9, 10, 16);       // oreja
-      R2(ex - 2, ey - 3, 6, 6); R2(ex + 2, ey + 3, 2, 10);                                                          // auricular
-      for (let k = 0; k < 3; k++) { const ph2 = (t * 1.2 + k / 3) % 1, x = ex + 18 + ph2 * 40, y = ey - 4 - Math.sin(ph2 * 6) * 8 - k * 3; if (ph2 < 0.9) { R2(x, y, 3, 2); R2(x + 2, y - 7, 1, 7); if (k % 2) R2(x + 3, y - 7, 3, 1); } }
-      if (A.t > 6 && A.k === 0) { A.k = 1; note(pick(['Esto suena mejor que el sync.', 'Un auricular. El otro, por si te preguntan.']), 2.6); }
-    }
-    g.restore();
-    // título de la viñeta
-    const lab = GB ? NAMES[id].toUpperCase() : NAMES[id]; const lw = textW(lab) + 6; g.fillStyle = ink; g.fillRect(vx, vy - FONTH - 4, lw, FONTH + 4); text(g, lab, vx + 3, vy - FONTH - 2, paper);
   }
   const pick = a => a[Math.floor(Math.random() * a.length)];
 
@@ -240,6 +158,7 @@ export function makePixelRenderer(V, base = './') {
   R.drawBot = (g, t, dt) => {
     const [W, H] = bot; desk(g, W, H, t);
     if (G.phase === 'welcome' || G.phase === 'end') return;
+    if (G.held && G.live) { g.fillStyle = C.ink; g.fillRect(0, 0, W, H); CU.draw(g, G.held, R.openRect, R.backRect, t, dt); hud(g, W, H, t); lids(g, W, H); return; }
     // objects
     for (const id in L) {
       if (id === G.held) continue; let [x, y] = L[id];
@@ -258,13 +177,15 @@ export function makePixelRenderer(V, base = './') {
     spr(g, MS, 'hand_l', (GB ? 28 : 44), H - (GB ? 14 : 22) + (drum === 0 || drum === 2 ? 1 : 0));
     if (!G.drinking) spr(g, MS, G.held ? 'hand_r_grip' : 'hand_r', px, py + (GB ? 14 : 20) + (G.live ? Math.round(G.nod * 2) : 0) + (drum === 1 ? 1 : 0));
     marks(g, W, H);
-    if (G.held && G.live) action(g, W, H, t, dt);
     // HUD
     if (G.live || G.phase === 'ending') hud(g, W, H, t);
     lids(g, W, H);
   };
+  // tiny pixel icons: z for sleep, an eye for suspicion
+  const ICONS = { z: ['#####', '...#.', '..#..', '.#...', '#####'], eye: ['.###.', '#.#.#', '#####', '.###.', '.....'] };
+  function icon(g, k, x, y) { g.fillStyle = C.paper; ICONS[k].forEach((r, j) => [...r].forEach((c, i) => { if (c === '#') g.fillRect(x + i, y + j, 1, 1); })); }
   function meter(g, x, y, label, v, t) {
-    text(g, label, x, y, C.paper); const n = GB ? 6 : 8, bx = x + (GB ? 0 : textW(label) + 4), by = GB ? y + FONTH + 2 : y + 1, sw = GB ? 4 : 4;
+    if (label) text(g, label, x, y, C.paper); const n = GB ? 6 : 8, bx = x + (GB || !label ? 0 : textW(label) + 4), by = GB ? y + FONTH + 2 : y + 1, sw = GB ? 4 : 4;
     for (let k = 0; k < n; k++) { const on = v * n > k + 0.15, X = bx + k * (sw + 1); g.fillStyle = C.paper; g.fillRect(X, by, sw, 5);
       if (!on) { g.fillStyle = C.ink; g.fillRect(X + 1, by + 1, sw - 2, 3); continue; }
       const lvl = v > 0.9 ? 3 : v > 0.75 ? 2 : v > 0.5 ? 1 : 0; if (lvl === 3 && Math.floor(t * 2.5) % 2) continue;
@@ -273,18 +194,16 @@ export function makePixelRenderer(V, base = './') {
   }
   function hud(g, W, H, t) {
     const el = fmt(Math.min(MEETING, Math.max(0, G.T - G.startT)));
-    if (GB) { gbWin(g, 1, 1, 100, 26); g.fillStyle = C.ink; g.fillRect(3, 3, 96, 22); meter(g, 5, 4, 'SUEÑO', G.sleep, t); meter(g, 52, 4, 'SOSP.', G.susp, t); for (let k = 0; k < 3; k++) { g.fillStyle = C.paper; g.fillRect(5 + k * 6, 20, 4, 3); if (k >= G.strikes) { g.fillStyle = C.ink; g.fillRect(6 + k * 6, 21, 2, 1); } } text(g, el, 96, 18, C.paper, 'right'); }
-    else { g.fillStyle = C.ink; g.fillRect(2, 2, 196, 13); let x = meter(g, 5, 5, 'SUEÑO', G.sleep, t) + 8; x = meter(g, x, 5, 'SOSPECHA', G.susp, t) + 8;
-      for (let k = 0; k < 3; k++) { g.fillStyle = C.paper; g.fillRect(x + k * 7, 6, 5, 5); if (k >= G.strikes) { g.fillStyle = C.ink; g.fillRect(x + k * 7 + 1, 7, 3, 3); } } text(g, el, 195, 5, C.paper, 'right'); }
+    if (GB) { gbWin(g, 1, 1, 100, 26); g.fillStyle = C.ink; g.fillRect(3, 3, 96, 22); icon(g, 'z', 5, 5); meter(g, 13, -3, '', G.sleep, t); icon(g, 'eye', 52, 5); meter(g, 60, -3, '', G.susp, t); for (let k = 0; k < 3; k++) { g.fillStyle = C.paper; g.fillRect(5 + k * 6, 20, 4, 3); if (k >= G.strikes) { g.fillStyle = C.ink; g.fillRect(6 + k * 6, 21, 2, 1); } } text(g, el, 96, 18, C.paper, 'right'); }
+    else { g.fillStyle = C.ink; g.fillRect(2, 2, W - 4, 13); icon(g, 'z', 5, 5); let x = meter(g, 13, 5, '', G.sleep, t) + 10; icon(g, 'eye', x, 5); x = meter(g, x + 10, 5, '', G.susp, t) + 10;
+      for (let k = 0; k < 3; k++) { g.fillStyle = C.paper; g.fillRect(x + k * 7, 6, 5, 5); if (k >= G.strikes) { g.fillStyle = C.ink; g.fillRect(x + k * 7 + 1, 7, 3, 3); } } text(g, el, W - 5, 5, C.paper, 'right'); }
     // mic
     const [mx, my, mw, mh] = R.micRect; if (G.ask && Math.floor(t * 3) % 2) { g.fillStyle = C.ink; g.fillRect(mx - 2, my - 2, mw + 4, mh + 4); }
     g.fillStyle = G.mic ? C.paper : C.ink; g.fillRect(mx, my, mw, mh); g.fillStyle = G.mic ? C.ink : C.paper; g.fillRect(mx + 1, my + 1, mh - 2, mh - 2);
-    spr(g, MS, G.mic ? 'i_mic' : 'i_micoff', mx + mh / 2, my + mh / 2); text(g, G.mic ? (GB ? 'ABIERTO' : 'Micro abierto') : (GB ? 'MUTE' : 'Silenciado'), mx + mh + 2, my + (mh - FONTH) / 2 + 1, G.mic ? C.ink : C.paper);
+    g.fillStyle = C.ink; g.fillRect(mx + 1, my + 1, mw - 2, mh - 2); g.fillStyle = C.paper; if (G.mic) g.fillRect(mx + 3, my + 3, mw - 6, mh - 6); else g.fillRect(mx + 1, my + 1, mw - 2, mh - 2); spr(g, MS, G.mic ? 'i_mic' : 'i_micoff', mx + mw / 2, my + mh / 2);
     // the question timer
-    if (G.ask) { const bw = GB ? 72 : 100, bx = W - bw - 2, by = my - (GB ? 16 : 20); g.fillStyle = C.paper; g.fillRect(bx, by, bw, GB ? 13 : 15); g.fillStyle = C.ink; g.fillRect(bx + 1, by + 1, bw - 2, GB ? 11 : 13); text(g, GB ? 'ABRE EL MICRO' : 'Abre el micro y contesta', bx + bw / 2, by + 2, C.paper, 'center'); g.fillStyle = C.paper; g.fillRect(bx + 2, by + (GB ? 10 : 12), Math.max(0, (bw - 4) * (1 - G.ask.t / G.ask.dur)), 1); }
+    if (G.ask) { const k = Math.max(0, 1 - G.ask.t / G.ask.dur), bh = Math.round((mh + 4) * k); g.fillStyle = C.ink; g.fillRect(mx - 6, my - 2, 3, mh + 4); g.fillStyle = C.paper; g.fillRect(mx - 5, my - 1 + (mh + 2 - bh), 1, bh); }
     // tip: name of the object under the stylus
-    if (G.ask) {} else if (G.hover && !G.held) { const o = OBJECTS[G.hover], s = GB ? o.name.toUpperCase() : `${o.name} · ${o.verb}`; const w = Math.min(W - 6, textW(s) + 6); g.fillStyle = C.ink; g.fillRect((W - w) / 2, H - (GB ? 30 : 36), w, FONTH + 4); text(g, s, W / 2, H - (GB ? 28 : 34), C.paper, 'center'); }
-    else if (G.held) { const s = GB ? 'TOCA PARA SOLTAR' : 'Toca otra vez para soltarlo'; const w = textW(s) + 6; g.fillStyle = C.ink; g.fillRect((W - w) / 2, H - (GB ? 30 : 36), w, FONTH + 4); text(g, s, W / 2, H - (GB ? 28 : 34), C.paper, 'center'); }
     // notes (hints, warnings)
     if (G.note) { const lines = wrap(GB ? G.note.text.toUpperCase() : G.note.text, W - 30).slice(0, 3), w = Math.max(...lines.map(textW)) + 8, h = lines.length * (FONTH + 3) + 4, x = (W - w) / 2, y = GB ? 30 : 22;
       const inv = G.note.warn; g.fillStyle = inv ? C.paper : C.ink; g.fillRect(x, y, w, h); g.fillStyle = inv ? C.ink : C.paper; g.fillRect(x + 1, y + 1, w - 2, h - 2); if (!inv) { g.fillStyle = C.ink; g.fillRect(x + 2, y + 2, w - 4, h - 4); }

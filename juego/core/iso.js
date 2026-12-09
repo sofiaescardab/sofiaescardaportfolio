@@ -2,6 +2,7 @@
 // Bottom: your corner of the studio in 2:1 isometric pixel art (oak floor, window light, shelves, prints, plants,
 // a glass room where Ramón sits — and walks out of to stand behind you when he's watching).
 // Top: the call, every person printed as a duotone in their own colour.
+import { makeCloseup } from './closeup.js';
 import { G, CAST, OBJECTS, MEETING, curLine, fmt, text, textW, wrap, loadFont, loadSheet, spr, clamp, bayer } from './core.js';
 
 const KEYS = ['ramon', 'javi', 'marta', 'pau', 'guest', 'tu'];
@@ -47,6 +48,10 @@ export function makeIsoRenderer(base = './') {
   const sprOf = id => id === 'mug' ? (G.sips > 0 ? 'mug' : 'mug_empty') : id === 'phone' ? (G.phoneUp ? 'phone_up' : 'phone') : id === 'lamp' ? (G.lampOn ? 'lamp_on' : 'lamp') : id;
   R.hit = (x, y) => { let best = null, bd = 1e9; for (const id in ON) { const f = IS.f[sprOf(id)]; const [sx, sy] = objScreen(id), w = f[2], h = f[3]; if (Math.abs(x - sx) < w / 2 + 3 && y > sy - h - 3 && y < sy + 3) { const d = Math.hypot(x - sx, y - (sy - h / 2)); if (d < bd) { bd = d; best = id; } } } return best; };
   R.micRect = [142, 139, 62, 14];
+  R.openRect = [2, 31, 204, 104];
+  R.backRect = [4, 139, 20, 14];
+  const CU = makeCloseup({ ink: P.ink, paper: P.paper });
+  R.openTap = (id, x, y) => CU.tap(id, x, y);
   R.soundRect = [152, 163, 16, 15];
 
   function room(g, t) {
@@ -128,7 +133,7 @@ export function makeIsoRenderer(base = './') {
     const [mx, my, mw, mh] = R.micRect; if (G.ask && Math.floor(t * 3) % 2) { g.fillStyle = P.yellow; g.fillRect(mx - 2, my - 2, mw + 4, mh + 4); }
     g.fillStyle = G.mic ? P.paper : P.ink; g.fillRect(mx, my, mw, mh); g.fillStyle = G.mic ? P.green : P.red; g.fillRect(mx + 3, my + 3, mh - 6, mh - 6); text(g, G.mic ? 'Micro abierto' : 'Silenciado', mx + mh, my + 3, G.mic ? P.ink : P.paper);
     if (G.ask) { const bw = 116, bx = 208 - bw - 4, by = my - 18; g.fillStyle = P.yellow; g.fillRect(bx, by, bw, 14); text(g, 'Abre el micro y contesta', bx + bw / 2, by + 2, P.ink, 'center'); g.fillStyle = P.ink; g.fillRect(bx + 2, by + 11, Math.max(0, (bw - 4) * (1 - G.ask.t / G.ask.dur)), 1); }
-    const tip = G.ask ? null : G.hover && !G.held ? `${OBJECTS[G.hover].name} · ${OBJECTS[G.hover].verb}` : G.held ? 'Toca otra vez para soltarlo' : null;
+    const tip = null;
     if (tip) { const w = textW(tip) + 6; pill(g, tip, Math.max(2, Math.round((208 - w) / 2)), 122); }
     if (G.note) { const lines = wrap(G.note.text, 180).slice(0, 3), w = Math.max(...lines.map(textW)) + 10, h = lines.length * (FONTH + 3) + 5, x = Math.round((208 - w) / 2), y = 32;
       g.fillStyle = G.note.warn ? P.red : P.ink; g.fillRect(x, y, w, h); lines.forEach((l, k) => text(g, l, 104, y + 3 + k * (FONTH + 3), P.paper, 'center')); }
@@ -144,6 +149,7 @@ export function makeIsoRenderer(base = './') {
     if (G.phase === 'welcome' || G.phase === 'end') { deskAndYou(g, t); return; }
     // depth: Ramón behind you when he stands there, otherwise in front of the glass door
     if (ram.y < DESK.y) { ramon(g, t, dt); deskAndYou(g, t); } else { deskAndYou(g, t); ramon(g, t, dt); }
+    if (G.held && G.live) CU.draw(g, G.held, R.openRect, R.backRect, t, dt);
     if (G.live || G.phase === 'ending') hud(g, t);
     lids(g, 208, 156);
   };

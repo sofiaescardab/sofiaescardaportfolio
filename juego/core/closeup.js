@@ -2,14 +2,12 @@
 // Al tocar un objeto de la mesa se abre a pantalla completa. Nada avanza solo: cada toque es un gesto
 // (una uña, una bolita de miga, una burbuja, una página, una canción, una foto). «Volver a la mesa» lo cierra.
 // Se dibuja en un espacio de diseño de 120 × 72 escalado a píxeles enteros; vale para las tres versiones.
-import { G, OBJECTS, MEETING, note, SFX, text, textW, wrap, ditherRect } from './core.js';
+import { G, MEETING, SFX, text, ditherRect } from './core.js';
 
 const DW = 120, DH = 72;
 const pick = a => a[Math.floor(Math.random() * a.length)];
 const TRACKS = ['Ruido marrón · 3 h', 'Lo-fi para fingir que trabajas', 'Boleros de tu padre', 'Podcast: cómo salir de una reunión', 'Lluvia sobre un parking', 'Concentración profunda (vol. 4)'];
 const PHOTOS = ['Coco con jersey', 'Coco, ofendido', 'Mamá', 'Coco con jersey (2)'];
-const HINTS = { polish: 'Toca una uña', toast: 'Toca el borde para arrancar miga', parcel: 'Toca para abrirlo', mags: 'Toca a la derecha para pasar página', buds: 'Toca para ponértelo', phone: 'Toca para pasar foto', mug: 'Toca la taza para beber' };
-const TITLE = { polish: 'Pintaúñas', toast: 'Tostada', parcel: 'Paquete de segunda mano', mags: 'Revista', buds: 'Auricular', phone: 'Móvil', mug: 'Café' };
 
 export function makeCloseup({ ink, paper, upper = false }) {
   const S = { game: -1 };
@@ -23,30 +21,30 @@ export function makeCloseup({ ink, paper, upper = false }) {
     fresh(); if (!V) return false;
     const x = (sx - V.ox) / V.u, y = (sy - V.oy) / V.u; S.tapT = 0; S.used[id] = 1;
     if (id === 'polish') {
-      if (S.nails >= 5) { S.nails = 0; S.coat++; note(pick(['Segunda capa. La reunión también va por la segunda.', 'Otra capa. Nadie ha dicho nada. Aún.']), 2.6); }
-      S.nails++; SFX.pick(); if (S.nails === 5) note(pick(['Cinco uñas. Cero diapositivas.', 'Uñas listas. Secando, como la reunión.']), 2.6); return true;
+      if (S.nails >= 5) { S.nails = 0; S.coat++; }
+      S.nails++; SFX.pick(); return true;
     }
     if (id === 'toast') {
-      if (S.balls >= 12) { if (!S.toastDone) { S.toastDone = 1; note('No queda borde. Solo miga y reunión.', 2.6); } return false; }
-      S.balls++; SFX.tap(); if (S.balls === 6) note('Seis bolitas. Una por cada punto del orden del día.', 2.8); return true;
+      if (S.balls >= 12) return false;
+      S.balls++; SFX.tap(); return true;
     }
     if (id === 'parcel') {
-      if (S.tape < 3) { S.tape++; SFX.pick(); if (S.tape === 3) note(pick(['Plástico de burbujas. El mejor día del trimestre.', 'Segunda mano. Primera alegría.']), 2.6); return true; }
+      if (S.tape < 3) { S.tape++; SFX.pick(); return true; }
       if (S.vase) return false;
       const cells = []; for (let r = 0; r < 3; r++) for (let c = 0; c < 7; c++) cells.push([r, c]);
       const live = cells.filter(([r, c]) => !S.pops.includes(r * 7 + c)); if (!live.length) return false;
       let best = live[0], bd = 1e9; live.forEach(([r, c]) => { const d = Math.hypot(x - (24 + c * 11 + 4), y - (20 + r * 13 + 4)); if (d < bd) { bd = d; best = [r, c]; } });
       S.pops.push(best[0] * 7 + best[1]); SFX.pick();
-      if (S.pops.length === 21) { S.vase = true; note('Un jarrón de segunda mano. Ya venía con una grieta. Como el proyecto.', 3); }
+      if (S.pops.length === 21) S.vase = true;
       return true;
     }
     if (id === 'mags') {
       if (x < DW / 2) { if (S.page <= 1) return false; S.page -= 2; S.turnDir = -1; }
-      else { S.page += 2; S.turnDir = 1; if (S.page > 31) { S.page = 1; note('Contraportada: anuncio de colonia. Vuelves a empezar.', 2.6); } }
+      else { S.page += 2; S.turnDir = 1; if (S.page > 31) S.page = 1; }
       S.turn = 1; SFX.flip(); return true;
     }
     if (id === 'buds') {
-      if (!S.bud) { S.bud = true; S.track = 0; SFX.pick(); note('Un auricular. El otro, por si te preguntan.', 2.6); return true; }
+      if (!S.bud) { S.bud = true; S.track = 0; SFX.pick(); return true; }
       S.track = (S.track + 1) % TRACKS.length; SFX.tap(); return true;
     }
     if (id === 'phone') { S.photo = (S.photo + 1) % PHOTOS.length; S.swipe = 1; SFX.tap(); return true; }
@@ -119,7 +117,7 @@ export function makeCloseup({ ink, paper, upper = false }) {
       F(ex + 7, ey + 9, 16, 30); P(ex + 12, ey + 18, 6, 12);                                                                    // oreja
       if (S.bud) { disk(ex + 15, ey + 22, 6, ink); disk(ex + 15, ey + 22, 3, paper); P(ex + 14, ey + 28, 3, 22); }              // auricular puesto
       else { disk(90, 40, 6, ink); disk(90, 40, 3, paper); P(89, 46, 3, 16); }                                                 // auricular en la mesa
-      if (S.bud) { const n = TRACKS[S.track]; T('Suena:', 70, 12); wrap(lab(n), 46 * u).slice(0, 3).forEach((l, k) => text(g, l, X(70), Y(20) + k * 9, ink));
+      if (S.bud) {
         for (let k = 0; k < 7; k++) { const h = live ? 3 + Math.abs(Math.sin(t * (5 + k) + k * 2)) * 10 : 2; P(70 + k * 5, 62 - h, 3, h); } }
     } else if (id === 'phone') {
       const px = 38, py = 1, pw = 44, ph = 70; P(px, py, pw, ph); P(px + 2, py + 6, pw - 4, ph - 13, paper); P(px + pw / 2 - 4, py + 2, 8, 1, paper); P(px + pw / 2 - 3, py + ph - 4, 6, 2, paper);
@@ -134,26 +132,20 @@ export function makeCloseup({ ink, paper, upper = false }) {
         if (ph2 === 3) { P(cx - 8, hy - 3, 16, 3); P(cx - 1, hy - 3, 2, 1, paper); } }
       g.restore();
       for (let k = 0; k < PHOTOS.length; k++) (k === S.photo ? P : F)(px + pw / 2 - 7 + k * 4, py + ph - 9, 2, 2);
-      T(PHOTOS[S.photo], 88, 10);
     } else if (id === 'mug') {
-      const d = G.drinking || 0, up = d < 0.6 ? d / 0.6 : d < 1.5 ? 1 : Math.max(0, 1 - (d - 1.5) / 0.6), cy = 38 - up * 50, cx = 48;
+      const d = G.drinking || 0, up = d < 0.6 ? d / 0.6 : d < 1.5 ? 1 : Math.max(0, 1 - (d - 1.5) / 0.6), cy = 38 - up * 50, cx = 36;
       P(cx + 22, cy - 5, 16, 10); P(cx + 24, cy - 3, 12, 6, paper);                                                             // asa
       disk(cx, cy, 25, ink); disk(cx, cy, 23, paper); disk(cx, cy, 20, ink, 1);                                                 // taza
       if (G.sips >= 2) { disk(cx, cy, 18, ink); P(cx - 8, cy - 9, 5, 2, paper); }
       else if (G.sips === 1) { disk(cx, cy, 18, ink); for (let y = -18; y < 18; y++) for (let x = -18; x < 18; x++) if (Math.hypot(x, y) < 12 && ((x + y) & 3) === 0) P(cx + x, cy + y, 1, 1, paper); }
       else { for (let a = 0; a < 40; a++) { const r = 15 + (a % 3), an = a / 40 * Math.PI * 2; if (a % 4) P(cx + Math.cos(an) * r, cy + Math.sin(an) * r, 1, 1); } }
       const temp = 1 - Math.min(1, (G.T - G.startT) / MEETING); if (G.sips > 0 && temp > 0.2 && !d) for (let k = 0; k < 3; k++) { const p = (t * 0.4 + k / 3) % 1; P(cx - 6 + k * 6 + Math.sin(t * 2 + k) * 2, cy - 30 - p * 10, 1, 3); }
-      T(G.sips > 0 ? `Quedan ${G.sips} sorbo${G.sips > 1 ? 's' : ''}` : 'Ni gota', 86, 34);
-      if (G.sips > 0) T(temp > 0.6 ? 'Caliente' : temp > 0.25 ? 'Tibio' : 'Frío', 86, 44);
     }
     g.restore();
 
-    // title + one quiet hint until you have done it once
-    const title = lab(TITLE[id] || OBJECTS[id].name), tw = textW(title) + 6; g.fillStyle = ink; g.fillRect(rx + 1, ry + 1, tw, 11); text(g, title, rx + 4, ry + 3, paper);
-    if (!S.used[id] && !(id === 'mug' && G.stats.sips)) { const h = lab(HINTS[id]), w = textW(h) + 6, hx = rx + rw - w - 1; g.fillStyle = paper; g.fillRect(hx, ry + 1, w, 11); g.fillStyle = ink; g.fillRect(hx, ry + 1, w, 1); g.fillRect(hx, ry + 11, w, 1); g.fillRect(hx, ry + 1, 1, 11); g.fillRect(hx + w - 1, ry + 1, 1, 11); if (Math.floor(t * 2) % 2 || t % 4 < 2) text(g, h, hx + 3, ry + 3, ink); }
-    // back to the desk
+    // back to the desk: one square button
     const [bx, by, bw, bh] = backRect; g.fillStyle = paper; g.fillRect(bx, by, bw, bh); g.fillStyle = ink; g.fillRect(bx + 1, by + 1, bw - 2, bh - 2);
-    const bl = lab('‹ Volver a la mesa'), bs = textW(bl) > bw - 6 ? lab('‹ Volver') : bl; text(g, bs, bx + bw / 2, by + Math.round((bh - 7) / 2), paper, 'center');
+    text(g, '«', bx + Math.round(bw / 2), by + Math.round((bh - 7) / 2), paper, 'center');
   }
   return { tap, draw, state: S, fresh };
 }
