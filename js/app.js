@@ -1386,19 +1386,31 @@
      al terminar no se mueve nada, solo cambia el interior de las pantallas. */
   function alignIntro() {
     const v = el.introVideo; if (!v || !el.intro || el.intro.hidden) return false;
+    if (alignIntro.anim) { alignIntro.anim.cancel(); alignIntro.anim = null; }
     if (el.ds.hidden || el.ds.classList.contains('v')) { v.classList.remove('aligned'); v.removeAttribute('style'); return false; }
     const R = el.ds.getBoundingClientRect();
     const w = R.width / VID_DS.w, h = w * VID_DS.vh / VID_DS.vw, l = R.left - VID_DS.l * w, tp = R.top - VID_DS.t * h;
-    // si el vídeo encajado con la DS no cabe en la ventana, empieza entero (sin cortar la funda) y se acerca
-    // suavemente hasta su sitio en el último segundo y medio: al terminar coincide exacto con la DS
-    const fw = Math.min(innerWidth, innerHeight * VID_DS.vw / VID_DS.vh), fh = fw * VID_DS.vh / VID_DS.vw, fl = (innerWidth - fw) / 2, ft = (innerHeight - fh) / 2;
-    const fits = l >= -1 && tp >= -1 && l + w <= innerWidth + 1 && tp + h <= innerHeight + 1;
-    const d = v.duration || 5.04, x = Math.min(1, Math.max(0, (v.currentTime - (d - 1.8)) / 1.5)), p = fits || v.ended ? 1 : x * x * (3 - 2 * x);
-    const L = (a, b) => (a + (b - a) * p) + 'px';
-    Object.assign(v.style, { left: L(fl, l), top: L(ft, tp), width: L(fw, w), height: L(fh, h) });
+    // el vídeo se coloca UNA vez en su sitio final (encima de la DS); nada de cambiar su tamaño mientras se reproduce
+    Object.assign(v.style, { left: l + 'px', top: tp + 'px', width: w + 'px', height: h + 'px', transformOrigin: '0 0', transform: '' });
     v.classList.add('aligned');
-    if (!fits && !v.ended && !alignIntro.raf) alignIntro.raf = requestAnimationFrame(() => { alignIntro.raf = 0; alignIntro(); });
+    // si así no cabe en la ventana, empieza entero (sin cortar la funda) y se acerca a su sitio en el último segundo y medio.
+    // Es una transformación (la mueve la tarjeta gráfica): no provoca tirones en Safari.
+    const fw = Math.min(innerWidth, innerHeight * VID_DS.vw / VID_DS.vh), fl = (innerWidth - fw) / 2, ft = (innerHeight - fw * VID_DS.vh / VID_DS.vw) / 2;
+    const fits = l >= -1 && tp >= -1 && l + w <= innerWidth + 1 && tp + h <= innerHeight + 1;
+    if (fits || v.ended || reduced()) return true;
+    const from = `translate(${fl - l}px, ${ft - tp}px) scale(${fw / w})`;
+    const d = v.duration || 5.04, startAt = Math.max(0, d - 1.8), total = (startAt + 1.5) * 1000;
+    const anim = v.animate([{ transform: from, easing: 'linear' }, { transform: from, offset: startAt * 1000 / total, easing: 'cubic-bezier(.45,0,.55,1)' }, { transform: 'none' }], { duration: total, fill: 'forwards' });
+    anim.currentTime = Math.min(total, v.currentTime * 1000);
+    if (v.paused) anim.pause();
+    alignIntro.anim = anim;
     return true;
+  }
+  // la aproximación sigue al vídeo: si se para o se retrasa, se para con él
+  function syncIntroAnim() {
+    const v = el.introVideo, a = alignIntro.anim; if (!v || !a) return;
+    a.currentTime = Math.min(a.effect.getTiming().duration, v.currentTime * 1000);
+    if (v.paused) a.pause(); else a.play();
   }
   addEventListener('resize', () => { if (el.intro && !el.intro.hidden) alignIntro(); });
   let introWatch = 0;
@@ -1452,32 +1464,44 @@
     if (state.introStarted) return; state.introStarted = true;
     $('.rotate', el.intro)?.remove();
     const v = el.introVideo;
-    if (!v.getAttribute('src')) v.src = INTRO_SRC;
     alignIntro();
-    // vigilante: si en 3,5 s no ha empezado (red lenta, ahorro de datos, error), entra directo al portfolio
-    introWatch = setTimeout(() => { if (v.currentTime < 0.1) finishIntro(false); }, 3500);
+    // no arranca hasta que el navegador calcula que puede llegar al final SIN pararse (mientras, se ve tu frame de la funda)
+    let started = false;
+    const giveUp = setTimeout(() => { if (!started) finishIntro(false); }, 14000);  // red lentísima: entra directo
+    const begin = src => {
+      if (started || state.introDone) return; started = true; clearTimeout(giveUp);
+      if (src) v.src = src;
+      const go = () => {
+        v.addEventListener('error', () => finishIntro(false), { once: true });
+        v.addEventListener('ended', () => setTimeout(() => finishIntro(true), 350), { once: true });
+        v.addEventListener('playing', syncIntroAnim);
+        ['pause', 'waiting', 'seeked'].forEach(ev => v.addEventListener(ev, syncIntroAnim));
+        // red de seguridad: si aun así se quedara parado mucho rato, entra al portfolio
+        let lastT = -1, still = 0;
+        const guard = setInterval(() => {
+          if (state.introDone || v.ended) { clearInterval(guard); return; }
+          if (v.currentTime === lastT) { still++; if (still === 3) v.play().catch(() => {}); if (still >= 12) { clearInterval(guard); finishIntro(false); } }
+          else { still = 0; lastT = v.currentTime; }
+        }, 500);
+        // campana de la DS justo cuando la consola se abre (si el navegador deja reproducir sonido)
+        const ch = C.sound.chime; let rang = false;
+        v.addEventListener('timeupdate', () => {
+          if (rang || !soundOn || v.currentTime < ch.atVideoSecond) return; rang = true;
+          if (!startup.getAttribute('src')) startup.src = '/assets/audio/startup.mp3';
+          startup.muted = false; startup.currentTime = ch.from;
+          startup.play().catch(() => {});
+          const stop = () => { if (startup.currentTime >= ch.to) { startup.pause(); startup.removeEventListener('timeupdate', stop); } };
+          startup.addEventListener('timeupdate', stop);
+        });
+        alignIntro();
+        v.play().catch(() => finishIntro(false));
+      };
+      go();
+    };
+    v.preload = 'auto';
+    if (!v.getAttribute('src')) v.src = INTRO_SRC;
+    if (v.readyState >= 4) begin(); else v.addEventListener('canplaythrough', () => begin(), { once: true });
     v.addEventListener('error', () => finishIntro(false), { once: true });
-    v.addEventListener('waiting', () => { clearTimeout(introWatch); introWatch = setTimeout(() => finishIntro(false), 2500); });
-    v.addEventListener('playing', () => { clearTimeout(introWatch); introWatch = setTimeout(() => finishIntro(false), 9000); });
-    v.addEventListener('ended', () => setTimeout(() => finishIntro(true), 350), { once: true });
-    // guardián: si el vídeo se queda congelado (red lenta, ahorro de energía de Safari…), lo reanuda; si sigue parado, entra directo
-    let lastT = -1, still = 0;
-    const guard = setInterval(() => {
-      if (state.introDone || v.ended) { clearInterval(guard); return; }
-      if (v.currentTime === lastT) { still++; if (still === 2) v.play().catch(() => {}); if (still >= 4) { clearInterval(guard); finishIntro(false); } }
-      else { still = 0; lastT = v.currentTime; }
-    }, 600);
-    // campana de la DS justo cuando la consola se abre (si el navegador deja reproducir sonido)
-    const ch = C.sound.chime; let rang = false;
-    v.addEventListener('timeupdate', () => {
-      if (rang || !soundOn || v.currentTime < ch.atVideoSecond) return; rang = true;
-      if (!startup.getAttribute('src')) startup.src = '/assets/audio/startup.mp3';
-      startup.muted = false; startup.currentTime = ch.from;
-      startup.play().catch(() => {});
-      const stop = () => { if (startup.currentTime >= ch.to) { startup.pause(); startup.removeEventListener('timeupdate', stop); } };
-      startup.addEventListener('timeupdate', stop);
-    });
-    v.play().catch(() => finishIntro(false));
   }
   /* Móvil en vertical: tu pantalla «Así no se coge la DS» invita a girarlo.
      Quien prefiera no girarlo tiene una opción pequeña para seguir en vertical (se recuerda en la sesión). */
