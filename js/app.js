@@ -48,7 +48,7 @@
       projects: 'Ideas', contact: 'Contacto', tbHome: 'DS', userInfo: 'Información usuario', userInfoShort: 'Sobre mí', readMore: 'Sigue leyendo', prevIdea: 'Anterior', nextIdea: 'Siguiente', allIdeas: 'Todas las ideas', allProjects: 'Todos los proyectos',
       expandVideo: 'Ampliar vídeo', expandBoard: 'Ampliar board', expandImage: 'Ampliar imagen', viewGallery: 'Ver galería',
       info: 'Info', more: 'Más', sound: 'Sonido', play: 'Reproducir vídeo',
-      videoSoon: 'Vídeo disponible próximamente', imgError: 'Imagen no disponible',
+      videos: 'Vídeos', videoSoon: 'Vídeo disponible próximamente', imgError: 'Imagen no disponible',
       offline: 'Sin conexión: algunas imágenes o vídeos pueden no cargar',
       writeMe: 'Escríbeme', copyEmail: 'Copiar email', copied: '¡Email copiado!', call: 'Llamar',
       name: 'Nombre', color: 'Color', message: 'Mensaje', role: 'Puesto',
@@ -63,7 +63,7 @@
       projects: 'Ideas', contact: 'Contact', tbHome: 'DS', userInfo: 'User info', userInfoShort: 'About', readMore: 'Keep reading', prevIdea: 'Previous', nextIdea: 'Next', allIdeas: 'All ideas', allProjects: 'All projects',
       expandVideo: 'Expand video', expandBoard: 'Expand board', expandImage: 'Expand image', viewGallery: 'View gallery',
       info: 'Info', more: 'More', sound: 'Sound', play: 'Play video',
-      videoSoon: 'Video coming soon', imgError: 'Image not available',
+      videos: 'Videos', videoSoon: 'Video coming soon', imgError: 'Image not available',
       offline: 'You’re offline: some images or videos may not load',
       writeMe: 'Email me', copyEmail: 'Copy email', copied: 'Email copied!', call: 'Call',
       name: 'Name', color: 'Colour', message: 'Message', role: 'Role',
@@ -384,7 +384,7 @@
     { key: 'mini', l: 12.96, t: 62.09, w: 74.57, h: 23.53, lx: 58.7 }
   ];
   const ROWS = [[0], [1, 2], [3]];
-  const carts = () => P.concat(GAME ? [{ id: GAME.id, title: GAME.title, client: t('game'), cart: `/assets/cart/${GAME.id}.webp`, game: true, slot: GAME.slot }] : []);
+  const carts = () => P.filter(p => !p.hidden).concat(GAME ? [{ id: GAME.id, title: GAME.title, client: t('game'), cart: `/assets/cart/${GAME.id}.webp`, game: true, slot: GAME.slot }] : []);
 
   function cart3d(item, { spin = true } = {}) {
     // cuerpo macizo: 15 láminas con la silueta exacta del cartucho entre frente y trasera (sin juntas)
@@ -762,11 +762,12 @@
     showDS();
     const p = P[i];
     // orden al pasar de idea en idea con << >> (el de tu antigua web); las que no están en la lista van al final
-    const ORDER = ['darin', 'revolut', 'education-pays', 'squeeze-it', 'jungle', 'disney-belleza', 'ecoembes', 'direccion-de-arte'];
-    const NAV = ORDER.map(id => P.find(x => x.id === id)).filter(Boolean).concat(P.filter(x => !ORDER.includes(x.id)));
+    const ORDER = ['darin', 'revolut', 'ultimate-skincare', 'education-pays', 'squeeze-it', 'jungle', 'disney-belleza', 'ecoembes', 'direccion-de-arte'];
+    const NAV = ORDER.map(id => P.find(x => x.id === id)).filter(Boolean).concat(P.filter(x => !ORDER.includes(x.id))).filter(x => !x.hidden);
     const j = NAV.indexOf(P[i]);
-    const prev = NAV[(j - 1 + NAV.length) % NAV.length], next = NAV[(j + 1) % NAV.length];
+    const prev = j < 0 ? NAV[NAV.length - 1] : NAV[(j - 1 + NAV.length) % NAV.length], next = j < 0 ? NAV[0] : NAV[(j + 1) % NAV.length];
     const m = p.media;
+    if (m.type === 'videos' && el.top.dataset.id !== id) state.vid = m.start || 0;
 
     if (!opts.keepTop || el.top.dataset.id !== id || !$('.scr-media', el.top)) {
       el.top.dataset.id = id;
@@ -775,9 +776,10 @@
         `<a href="/ideas/" data-back>BACK</a>`,
         `<a href="/idea/${next.id}/" aria-label="${t('next')}: ${esc(title(next))}">&gt;&gt;</a>`);
       let media = '';
-      if (m.type === 'video') {
-        media = `<button class="poster-btn" type="button" data-play aria-label="${t('play')}: ${esc(title(p))}">
-          <img src="${m.poster}" alt="${esc(title(p))} — ${esc(p.client)}" decoding="async" fetchpriority="high"></button>`;
+      if (m.type === 'video' || m.type === 'videos') {
+        const cm = curMedia(p);
+        media = `<button class="poster-btn${cm.vertical ? ' vert' : ''}" type="button" data-play aria-label="${t('play')}: ${esc(title(p))}${m.type === 'videos' ? ' — ' + esc(tx(cm.label)) : ''}">
+          <img src="${cm.poster}" alt="${esc(title(p))} — ${esc(p.client)}" decoding="async" fetchpriority="high"></button>`;
       } else if (m.type === 'board') {
         media = `<button class="poster-btn" type="button" data-zoom aria-label="${t('expandBoard')}">${ZOOM_ICO}<img src="${m.src}" alt="Board — ${esc(title(p))}" decoding="async" fetchpriority="high"></button>`;
       } else if (m.type === 'images') {
@@ -790,7 +792,9 @@
           <span class="dire-ico" style="left:10.69%;top:17.0%">${ZOOM_ICO}</span>`, 'img-scr user-top dire-top');
         $('.dire-open', el.top).addEventListener('click', e => openGallery(e.currentTarget));
       } else {
-        screen(el.top, `${navHtml}<div class="media-box">${media}</div>`, 'scr-media ui');
+        const vmenu = m.type === 'videos' ? `<div class="vid-menu" role="group" aria-label="${t('videos')}">${m.items.map((it, k) =>
+          `<button type="button" data-vid="${k}" aria-pressed="${k === (state.vid || 0)}">${esc(tx(it.label))}</button>`).join('')}</div>` : '';
+        screen(el.top, `${navHtml}<div class="media-box">${media}</div>${vmenu}`, 'scr-media ui');
         bindTop(p);
       }
     }
@@ -852,7 +856,20 @@
   function bindTop(p) {
     const play = $('[data-play]', el.top);
     if (play) play.addEventListener('click', () => startVideo(p));
+    $$('.vid-menu [data-vid]', el.top).forEach(b => b.addEventListener('click', () => pickVideo(p, +b.dataset.vid)));
     $$('.media-box [data-zoom]', el.top).forEach(b => b.addEventListener('click', () => openMedia(p, b)));
+  }
+  function curMedia(p) { const m = p.media; return m.type === 'videos' ? m.items[Math.min(state.vid || 0, m.items.length - 1)] : m; }
+  // cambia de pieza en el menú de vídeos: para la que sonaba y arranca la elegida
+  function pickVideo(p, k) {
+    if (k === (state.vid || 0) && $('video.case-video', el.top)) return;
+    state.vid = k; sfx('move');
+    const box = $('.media-box', el.top), cm = curMedia(p);
+    $$('video', box).forEach(v => { v.pause(); v.removeAttribute('src'); v.load(); });
+    box.innerHTML = `<button class="poster-btn${cm.vertical ? ' vert' : ''}" type="button" data-play aria-label="${t('play')}: ${esc(title(p))} — ${esc(tx(cm.label))}"><img src="${cm.poster}" alt="" decoding="async"></button>`;
+    $('[data-play]', box).addEventListener('click', () => startVideo(p));
+    $$('.vid-menu [data-vid]', el.top).forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.vid === k)));
+    startVideo(p, false, true);
   }
   function watchScroll(sc, wrap) {
     if (!sc) return;
@@ -874,10 +891,10 @@
     $('.media-msg', box)?.remove();
     const n = document.createElement('p'); n.className = 'media-msg'; n.textContent = msg; box.appendChild(n);
   }
-  function startVideo(p, thenExpand) {
-    const m = p.media, box = $('.media-box', el.top), btn = $('[data-play]', box);
+  function startVideo(p, thenExpand, quiet) {
+    const m = curMedia(p), box = $('.media-box', el.top), btn = $('[data-play]', box);
     if (!box || !btn) return null;
-    sfx('accept');
+    if (!quiet) sfx('accept');
     const em = m.embed && embedSrc(m.embed);
     if (em) {
       const f = document.createElement('iframe');
@@ -886,7 +903,7 @@
     }
     if (!m.src) { mediaMessage(box, t('videoSoon')); sfx('error'); return null; }
     const v = document.createElement('video');
-    v.className = 'case-video'; v.controls = true; v.playsInline = true; v.preload = 'metadata'; v.poster = m.poster; v.src = m.src;
+    v.className = 'case-video' + (m.vertical ? ' vert' : ''); v.controls = true; v.playsInline = true; v.preload = 'metadata'; v.poster = m.poster; v.src = m.src;
     v.setAttribute('controlslist', 'nodownload');
     v.addEventListener('error', () => {
       if (v.classList.contains('in-viewer')) closeViewer(true);
@@ -929,7 +946,7 @@
 
   function openMedia(p, opener) {
     const m = p.media;
-    if (m.type === 'video') return expandVideo(p, opener);
+    if (m.type === 'video' || m.type === 'videos') return expandVideo(p, opener);
     if (m.type === 'board') return openSingle([{ src: m.src, w: m.w, h: m.h, alt: `Board — ${title(p)}` }], 0, opener);
     if (m.type === 'images') return openSingle(m.images.map(im => ({ ...im, alt: tx(im.alt) })), 0, opener);
     if (m.type === 'gallery') return openGallery(opener);

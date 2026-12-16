@@ -633,3 +633,11 @@ body.gated .topbar, body.gated .sound, body.gated .intro-skip { visibility: hidd
   .tb-long { display: none; } .tb-short { display: inline; }
   .m-ficha { width: min(100% - 48px, 620px); margin: 24px auto 0; padding: 0 0 calc(40px + var(--safe-b)); }
 }
+
+/* ---- campañas con varios vídeos: menú de piezas bajo el vídeo ---- */
+.vid-menu { display: flex; justify-content: center; gap: 1.6em; flex: none; margin: -1.5cqh 0 0; font-size: var(--ui-scr); text-transform: uppercase; -webkit-font-smoothing: none; }
+.vid-menu button { padding: .55em .35em; margin: -.55em -.35em; color: #8a8f94; }
+.vid-menu button:hover, .vid-menu button:focus-visible { color: #000; }
+.vid-menu button[aria-pressed="true"] { color: #111; }
+.media-box > video.vert { width: min(100cqw, 100cqh * 9 / 16); aspect-ratio: 9 / 16; }
+.viewer video.in-viewer.vert { width: min(94vw, calc((100dvh - 110px) * 9 / 16)); aspect-ratio: 9 / 16; }
