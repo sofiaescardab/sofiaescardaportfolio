@@ -43,7 +43,7 @@ export function makeIsoRenderer(base = './') {
 
   /* ---------- the studio ---------- */
   const DESK = { x: 44, y: 58, w: 62, d: 30, h: 22 };
-  const ON = { lamp: [98, 61], mug: [94, 70], phone: [52, 66], polish: [62, 78], toast: [80, 79], parcel: [52, 82], mags: [96, 82], buds: [72, 86] };
+  const ON = { mug: [94, 70], polish: [72, 80], parcel: [52, 76] };
   const objScreen = id => S(ON[id][0], ON[id][1], DESK.h);
   const sprOf = id => id === 'mug' ? (G.sips > 0 ? 'mug' : 'mug_empty') : id === 'phone' ? (G.phoneUp ? 'phone_up' : 'phone') : id === 'lamp' ? (G.lampOn ? 'lamp_on' : 'lamp') : id;
   R.hit = (x, y) => { let best = null, bd = 1e9; for (const id in ON) { const f = IS.f[sprOf(id)]; const [sx, sy] = objScreen(id), w = f[2], h = f[3]; if (Math.abs(x - sx) < w / 2 + 3 && y > sy - h - 3 && y < sy + 3) { const d = Math.hypot(x - sx, y - (sy - h / 2)); if (d < bd) { bd = d; best = id; } } } return best; };

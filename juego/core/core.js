@@ -151,13 +151,8 @@ export const HR = [
 export const MEETING = 210;
 export const OBJECTS = {
   mug: { name: 'Café', verb: 'un sorbo te despierta', kind: 'cup' },
-  phone: { name: 'Móvil', verb: 'mirarlo · sube mucho la sospecha', kind: 'phone' },
-  lamp: { name: 'Lámpara', verb: 'encenderla', kind: 'lamp' },
   polish: { name: 'Pintaúñas', verb: 'pintarte las uñas', kind: 'grab', fun: 0.085, risk: 0.06 },
-  toast: { name: 'Tostada', verb: 'arrancar miga del borde', kind: 'grab', fun: 0.07, risk: 0.045 },
-  parcel: { name: 'Paquete de segunda mano', verb: 'abrirlo', kind: 'grab', fun: 0.11, risk: 0.075 },
-  mags: { name: 'Revistas', verb: 'hojear una', kind: 'grab', fun: 0.09, risk: 0.04 },
-  buds: { name: 'Auriculares', verb: 'ponerte uno, disimuladamente', kind: 'grab', fun: 0.045, risk: 0.015 },
+  parcel: { name: 'Bolsas de Vinted', verb: 'abrirlas', kind: 'grab', fun: 0.11, risk: 0.07 },
 };
 
 /* ========================= GAME STATE ========================= */
@@ -281,7 +276,7 @@ function rules(dt) {
   if (el > 7 && !G.stats.picks && !G.stats.sips && !G.phoneUp) hintOnce('touch', 'Toca algo.', 2.2);
   if (G.phoneUp) { G.phoneRead = (G.phoneRead || 0) + dt; if (G.phoneRead > 0.1 && G.phoneRead < 0.15) {} } else G.phoneRead = 0;
   G.hrNext -= dt; if (G.hrNext <= 0) { hrNotify(); G.hrNext = rnd(38, 62); }
-  G.buzzIn -= dt; if (G.buzzIn < 0 && !G.phoneUp) { G.phoneBuzz = 0.8; SFX.buzz(); G.buzzIn = rnd(30, 45); } G.phoneBuzz = Math.max(0, G.phoneBuzz - dt);
+  G.buzzIn -= dt; if (OBJECTS.phone && G.buzzIn < 0 && !G.phoneUp) { G.phoneBuzz = 0.8; SFX.buzz(); G.buzzIn = rnd(30, 45); } G.phoneBuzz = Math.max(0, G.phoneBuzz - dt);
   if (el >= MEETING && G.phase === 'call') startWin();
 }
 

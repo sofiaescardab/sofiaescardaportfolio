@@ -647,7 +647,7 @@ body.gated .topbar, body.gated .sound, body.gated .intro-skip { visibility: hidd
 .info .body + .body, .m-ficha .body + .body { margin-top: -8px; }
 
 /* premios: en el móvil, solo el recuento por festival; en el ordenador, la lista completa */
-.aw-sum { display: none; }
+.aw-fest .aw-sum { display: none; }
 @media (orientation: portrait) and (max-width: 760px), (orientation: landscape) and (max-height: 500px) {
   .aw-fest .aw-full { display: none; }
   .aw-fest .aw-sum { display: grid; }
