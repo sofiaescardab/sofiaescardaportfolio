@@ -149,7 +149,7 @@ export function makeIsoRenderer(base = './') {
     if (G.phase === 'welcome' || G.phase === 'end') { deskAndYou(g, t); return; }
     if (G.phase === 'lobby' || G.phase === 'connect') {                                // what each thing does, then tap to join
       const [W, H] = R.bot; g.fillStyle = P.paper; g.fillRect(0, 0, W, H);
-      [['Café', 'Te despierta. Dos sorbos.'], ['Bolsas de Vinted', 'Ábrelas. Te entretienen.'], ['Pintaúñas', 'Píntate las uñas.'], ['Micro', 'Ábrelo si Ramón pregunta.'], ['Sueño y sospecha', 'Si se llenan, aviso.']]
+      [['Café', 'Despierta. Solo hay dos.'], ['Bolsas de Vinted', 'Entretienen. Y crujen.'], ['Pintaúñas', 'Entretiene. Huele un poco.'], ['Micro', 'Si Ramón pregunta, ábrelo.'], ['Sueño y sospecha', 'Si se llena alguno, aviso.']]
         .forEach(([a, b], i) => { text(g, a, 12, 10 + i * 24, P.ink); text(g, b, 12, 19 + i * 24, P.ink); });
       const msg = G.ready ? (G.lobbyAdmitted ? 'Entrando…' : 'Esperando al anfitrión…') : 'Toca para entrar', w = textW(msg) + 10;
       g.fillStyle = P.ink; g.fillRect((W - w) / 2 | 0, H - 20, w, 13); text(g, msg, W / 2, H - 18, P.paper, 'center'); return; }

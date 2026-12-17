@@ -181,12 +181,12 @@ export function makePixelRenderer(V, base = './') {
   }
   let g_;
   // ---------- before joining: what each thing does, in five lines ----------
-  const HOW = [['mug', 'Café', 'Te despierta. Dos sorbos.'], ['parcel', 'Bolsas de Vinted', 'Ábrelas. Te entretienen.'], ['polish', 'Pintaúñas', 'Píntate las uñas.'],
-               ['mic', 'Micro', 'Ábrelo si Ramón pregunta.'], ['meters', 'Sueño y sospecha', 'Si se llenan, aviso.']];
+  const HOW = [['mug', 'Café', 'Despierta. Hay dos.'], ['parcel', 'Bolsas de Vinted', 'Entretienen. Crujen.'], ['polish', 'Pintaúñas', 'Entretiene. Huele.'],
+               ['mic', 'Micro', 'Ramón pregunta. Tú contestas.'], ['meters', 'Sueño y sospecha', 'Si se llenan, aviso.']];
   function sprFit(g, name, cx, cy, mw, mh) { const f = MS.f[name]; if (!f) return; const [sx, sy, w, h] = f, k = Math.min(1, mw / w, mh / h), dw = Math.max(1, Math.round(w * k)), dh = Math.max(1, Math.round(h * k)); g.imageSmoothingEnabled = false; g.drawImage(MS.img, sx, sy, w, h, Math.round(cx - dw / 2), Math.round(cy - dh / 2), dw, dh); }
   function howTo(g, W, H, t) {
     const ink = C.ink, x0 = GB ? 6 : 12, ic = GB ? 20 : 30, row = GB ? 19 : 29, y0 = GB ? 5 : 16, tx = x0 + ic + (GB ? 4 : 8);
-    if (!GB) text(g, 'Cómo se juega', x0, 4, ink);
+    if (!GB) text(g, 'Normas.', x0, 4, ink);
     HOW.forEach(([k, name, desc], i) => { const y = y0 + i * row + (GB ? 0 : 6), cy = y + Math.round(row / 2) - 2;
       if (k === 'mic') { const s = GB ? 13 : 18; g.fillStyle = ink; g.fillRect(x0 + ic / 2 - s / 2, cy - s / 2, s, s); g.fillStyle = C.paper; g.fillRect(x0 + ic / 2 - s / 2 + 1, cy - s / 2 + 1, s - 2, s - 2); spr(g, MS, 'i_micoff', x0 + ic / 2, cy); }
       else if (k === 'meters') { icon(g, 'z', x0 + 2, cy - 7, ink); icon(g, 'eye', x0 + 2, cy + 2, ink); g.fillStyle = ink; g.fillRect(x0 + 10, cy - 6, ic - 12, 3); g.fillRect(x0 + 10, cy + 3, Math.round((ic - 12) / 2), 3); }
