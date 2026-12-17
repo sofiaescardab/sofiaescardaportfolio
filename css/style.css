@@ -82,7 +82,10 @@ body.v-mode .topbar { background: linear-gradient(#fff 70%, rgba(255,255,255,0))
 .lang button { padding: 8px 3px; color: var(--ink-soft); }
 .lang { font-size: var(--ui); }
 .lang button:hover { color: var(--ink); }
-body.in-intro .topbar, body.in-intro .sound, body.game-open .topbar, body.game-open .sound { display: none; }
+body.in-intro .topbar, body.in-intro .sound { display: none; }
+/* minijuego: la barra y el sonido de la web siguen encima; el juego coloca su DS igual que la web */
+body.game-open .topbar, body.game-open .sound { z-index: 90; }
+body.game-open .game-bar { display: none; }
 
 .sound {
   position: fixed; right: max(18px, env(safe-area-inset-right)); bottom: calc(12px + var(--safe-b)); z-index: 30;

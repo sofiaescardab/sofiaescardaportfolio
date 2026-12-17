@@ -351,11 +351,11 @@ function shell() {
   <main class="stage">
     <a class="back" id="backLink" href="/" target="_top">← Volver</a>
     <div class="ds" id="ds">
-      <img class="shell" src="${new URL('../ds.jpg', import.meta.url)}" alt="" draggable="false">
-      <div class="scr top" id="topScr"><canvas id="topC" class="px"></canvas>
+      <img class="shell" src="${new URL('../ds.webp', import.meta.url)}" alt="" draggable="false">
+      <div class="scr top" id="topScr"><canvas id="topC" class="px"></canvas><canvas id="topT" class="tx"></canvas>
         <section class="card cTop" id="wTop"><div class="cbg"></div><h1 class="cv">¿tienes<br>unos<br>minut<span class="clk">o</span>s?</h1><div class="tag cv"><span>[</span><span id="tagTx">minijuego</span><span>]</span></div></section>
       </div>
-      <div class="scr bot" id="botScr"><canvas id="botC" class="px"></canvas>
+      <div class="scr bot" id="botScr"><canvas id="botC" class="px"></canvas><canvas id="botT" class="tx"></canvas>
         <section class="card cBot" id="wBot"><div class="cbg"></div>
           <div class="copy cv" id="copy"><p><span>Cinco tienen algo que decir.</span><span>Tú, algo que disimular.</span></p><p><span>Tres avisos y fuera.</span></p></div>
           <div class="meta" id="meta"></div>
@@ -363,13 +363,14 @@ function shell() {
           <a class="toPf" id="toPf" href="/" target="_top">Volver al portfolio</a>
         </section>
       </div>
-      <svg class="stylus" id="stylus" viewBox="0 0 40 400" aria-hidden="true"><defs><linearGradient id="sb" x1="0" x2="1"><stop offset="0" stop-color="#7f9418"/><stop offset=".35" stop-color="#d4ea5a"/><stop offset=".55" stop-color="#b6cf2c"/><stop offset="1" stop-color="#6d7f12"/></linearGradient><linearGradient id="st" x1="0" x2="1"><stop offset="0" stop-color="#555"/><stop offset=".4" stop-color="#bbb"/><stop offset="1" stop-color="#444"/></linearGradient></defs><path d="M20 0 L26 34 L14 34 Z" fill="url(#st)"/><rect x="13" y="30" width="14" height="360" rx="5" fill="url(#sb)"/><rect x="13" y="372" width="14" height="22" rx="5" fill="#9cb321"/><rect x="16" y="40" width="2" height="330" rx="1" fill="rgba(255,255,255,.55)"/></svg>
+      <img class="stylus" id="stylus" src="${new URL('../stylus-real.webp', import.meta.url)}" alt="" aria-hidden="true" draggable="false">
     </div>
   </main>`);
   if (window.top !== window || window.CE_SHARE) $('backLink').style.visibility = 'hidden';
   if (window.CE_SHARE) $('toPf').style.display = 'none';
   topC = $('topC'); botC = $('botC'); [topC.width, topC.height] = R.top; [botC.width, botC.height] = R.bot;
-  tg = topC.getContext('2d'); bg = botC.getContext('2d'); tg.imageSmoothingEnabled = bg.imageSmoothingEnabled = false;
+  tg = topC.getContext('2d'); bg = botC.getContext('2d');
+  [[tg, 'topT', R.top], [bg, 'botT', R.bot]].forEach(([g, id, res]) => { const c = $(id); c.width = res[0] * TK; c.height = res[1] * TK; c.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:3'; textLayer(g, c); }); tg.imageSmoothingEnabled = bg.imageSmoothingEnabled = false;
   paintCardBackgrounds();
 }
 // Sofía's gradient, sampled from her PSD; re-rendered per version (smooth, 1-bit dither, or 4 greys)
@@ -446,7 +447,7 @@ function frame(dt) {
   G.jolt = Math.max(0, G.jolt - dt * 2.5); G.glitch = Math.max(0, G.glitch - dt * 0.8);
   G.nod = G.live && G.sleep > 0.3 ? Math.max(0, Math.sin(G.T * (0.6 + G.sleep * 0.4))) ** 6 * G.sleep : 0;
   G.hover = G.live && !G.held && !G.drinking ? R.hit(G.pointer.x, G.pointer.y) : null;
-  R.drawTop(tg, G.T, dt); R.drawBot(bg, G.T, dt);
+  clearText(tg); clearText(bg); R.drawTop(tg, G.T, dt); R.drawBot(bg, G.T, dt);
 }
 let clockLast = performance.now();
 function loop() { const now = performance.now(), dt = Math.min(0.05, (now - clockLast) / 1000); clockLast = now; frame(dt); requestAnimationFrame(loop); }
@@ -462,9 +463,19 @@ export async function boot(renderer) {
 /* ========================= PIXEL HELPERS shared by the pixel renderers ========================= */
 let FONT = null;
 export async function loadFont() { FONT = await (await fetch(new URL('./font.json', import.meta.url))).json(); return FONT; }
-export function textW(s) { let w = 0; for (const ch of s) { const g = FONT.glyphs[ch] || FONT.glyphs['?']; w += g[0] + 1; } return Math.max(0, w - 1); }
+// Text is set in Coolvetica on a sharp layer above each pixel canvas (legible at DS size);
+// canvases without a layer (scratch canvases) fall back to the bitmap font.
+const TK = 4, TSIZE = 9.5, TBASE = 7;
+const OVL = new Map(); let measureG = null;
+export function textLayer(g, layer) { const o = layer.getContext('2d'); o.textBaseline = 'alphabetic'; OVL.set(g, o); }
+export function clearText(g, x = 0, y = 0, w = 1e4, h = 1e4) { const o = OVL.get(g); if (o) o.clearRect(x * TK, y * TK, w * TK, h * TK); }
+export function textW(s) {
+  if (OVL.size) { if (!measureG) measureG = document.createElement('canvas').getContext('2d'); measureG.font = `${TSIZE * TK}px Coolvetica`; return Math.ceil(measureG.measureText(s).width / TK); }
+  let w = 0; for (const ch of s) { const g = FONT.glyphs[ch] || FONT.glyphs['?']; w += g[0] + 1; } return Math.max(0, w - 1); }
 // draws crisp 1-px bitmap text; color is a css colour. align: 'left'|'center'|'right'
 export function text(g, s, x, y, color, align = 'left') {
+  const o = OVL.get(g);
+  if (o) { o.font = `${TSIZE * TK}px Coolvetica`; o.fillStyle = color; o.textAlign = align; o.fillText(s, Math.round(x * TK), Math.round((y + TBASE) * TK)); return; }
   if (align === 'center') x -= Math.round(textW(s) / 2); else if (align === 'right') x -= textW(s);
   g.fillStyle = color; x = Math.round(x); y = Math.round(y) - FONT.base;
   for (const ch of s) { const [w, rows] = FONT.glyphs[ch] || FONT.glyphs['?']; for (let r = 0; r < rows.length; r++) { const m = rows[r]; if (!m) continue; for (let b = 0; b < w; b++) if (m >> b & 1) g.fillRect(x + b, y + r, 1, 1); } x += w + 1; }

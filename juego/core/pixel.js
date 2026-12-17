@@ -3,7 +3,7 @@
 //   v02 «Game Boy en grises»: four flat greys, chunky 160 px screens, double-ruled windows
 import { makeCloseup } from './closeup.js';
 import { makeHands } from './manos.js';
-import { G, CAST, OBJECTS, MEETING, curLine, fmt, text, textW, wrap, ditherRect, bayer, loadFont, loadSheet, spr, clamp, rnd, SFX, note } from './core.js';
+import { clearText, G, CAST, OBJECTS, MEETING, curLine, fmt, text, textW, wrap, ditherRect, bayer, loadFont, loadSheet, spr, clamp, rnd, SFX, note } from './core.js';
 
 const KEYS = ['ramon', 'javi', 'marta', 'pau', 'guest', 'tu'];
 const NAME = ['Ramón', 'Javi MacBook Pro', 'iPhone de Marta', 'Pau', 'Invitado', 'Tú'];
@@ -17,22 +17,22 @@ export function makePixelRenderer(V, base = './') {
   const R = { id: V, top, bot, cards: GB ? 'gray4' : 'dither1', cardPalette: GB ? [[14, 15, 17], [84, 87, 92], [149, 153, 159], [204, 208, 213], [238, 241, 244]] : [[0, 0, 0], [255, 255, 255]] };
 
   // ---------- layout of the bottom screen (desk seen from above) ----------
-  const L = GB ? { parcel: [56, 40], polish: [100, 64], mug: [132, 38] } : { parcel: [92, 58], polish: [160, 104], mug: [212, 54] };
+  const L = GB ? { parcel: [56, 40], polish: [100, 64], mug: [132, 38] } : { parcel: [112, 70], polish: [172, 120], mug: [218, 64] };
   const HANDS = makeHands({ W: bot[0], H: bot[1], k: GB ? 0.66 : 1.1 });
   const sprOf = id => id === 'mug' ? (G.sips > 0 ? 'mug' : 'mug_empty') : id === 'phone' ? (G.phoneUp ? 'phone_up' : 'phone') : id === 'lamp' ? (G.lampOn ? 'lamp_on' : 'lamp') : id;
-  R.micRect = GB ? [140, 104, 18, 14] : [230, 170, 22, 18];
-  R.openRect = GB ? [2, 29, 156, 73] : [2, 17, 252, 150];
-  R.backRect = GB ? [2, 104, 18, 14] : [4, 170, 22, 18];
+  R.micRect = GB ? [140, 104, 18, 14] : [226, 164, 22, 20];
+  R.openRect = GB ? [2, 29, 156, 73] : [8, 22, 240, 144];
+  R.backRect = GB ? [2, 104, 18, 14] : [8, 164, 22, 20];
   const CU = makeCloseup({ ink: C.ink, paper: C.paper, bg: GB ? C.light : C.paper, upper: GB, plot: (g, x, y, t) => { g_ = g; plotHand(x, y, t); } });
   R.openTap = (id, x, y) => CU.tap(id, x, y);
-  R.soundRect = GB ? [146, 99, 12, 11] : [236, 162, 16, 16];
+  R.soundRect = GB ? [146, 99, 12, 11] : [232, 158, 16, 16];
   R.hit = (x, y) => { let best = null, bd = 1e9; for (const id in L) { const f = MS.f[sprOf(id)]; if (!f) continue; const [cx, cy] = L[id], w = f[2], h = f[3]; if (Math.abs(x - cx) < w / 2 + 2 && Math.abs(y - cy) < h / 2 + 2) { const d = Math.hypot(x - cx, y - cy); if (d < bd) { bd = d; best = id; } } } return best; };
 
-  R.init = async () => { await loadFont(); FONTH = 7; RS = await loadSheet(base + 'retratos'); MS = await loadSheet(base + 'mesa'); R.meta = await (await fetch(base + 'retratos.json')).json(); };
+  R.init = async () => { await loadFont(); FONTH = GB ? 7 : 9; RS = await loadSheet(base + 'retratos'); MS = await loadSheet(base + 'mesa'); R.meta = await (await fetch(base + 'retratos.json')).json(); };
 
   // ---------- small UI vocabulary ----------
   const box = (g, x, y, w, h, fill, line) => { g.fillStyle = line; g.fillRect(x, y, w, h); g.fillStyle = fill; g.fillRect(x + 1, y + 1, w - 2, h - 2); };
-  const chip = (g, s, x, y, inv = true) => { const w = textW(s) + 4; g.fillStyle = inv ? C.ink : C.paper; g.fillRect(x, y, w, FONTH + 3); text(g, s, x + 2, y + 2, inv ? C.paper : C.ink); return w; };
+  const chip = (g, s, x, y, inv = true) => { const p = GB ? 2 : 3, w = textW(s) + p * 2; g.fillStyle = inv ? C.ink : C.paper; g.fillRect(x, y, w, FONTH + (GB ? 3 : 4)); text(g, s, x + p, y + 2, inv ? C.paper : C.ink); return w; };
   const gbWin = (g, x, y, w, h) => { g.fillStyle = C.ink; g.fillRect(x, y, w, h); g.fillStyle = C.paper; g.fillRect(x + 1, y + 1, w - 2, h - 2); g.fillStyle = C.ink; g.fillRect(x + 2, y + 2, w - 4, h - 4); g.fillStyle = C.paper; g.fillRect(x + 3, y + 3, w - 6, h - 6); };
   const win = (g, x, y, w, h) => GB ? gbWin(g, x, y, w, h) : box(g, x, y, w, h, C.paper, C.ink);
 
@@ -86,15 +86,15 @@ export function makePixelRenderer(V, base = './') {
   function drawCat(g, x, y) { for (let r = 0; r < cat.length; r++) for (let c = 0; c < cat[r].length; c++) { const ch = cat[r][c]; if (ch === ' ') continue; g.fillStyle = ch === 'o' ? C.paper : C.ink; g.fillRect(x + c, y + r, 1, 1); } }
 
   // ---------- TOP: the call ----------
-  const TT = GB ? { gx: 2, gy: 10, gw: 156, gh: 74, cap: 86, bar: 101 } : { gx: 3, gy: 12, gw: 250, gh: 118, cap: 133, bar: 162 };
-  const tiles = []; { const tw = Math.floor((TT.gw - 4) / 3), th = Math.floor((TT.gh - 2) / 2); for (let i = 0; i < 6; i++) tiles.push([TT.gx + (i % 3) * (tw + 2), TT.gy + Math.floor(i / 3) * (th + 2), tw, th]); }
+  const TT = GB ? { gx: 2, gy: 10, gw: 156, gh: 74, cap: 86, bar: 101 } : { gx: 8, gy: 18, gw: 240, gh: 110, cap: 138, bar: 162 };
+  const GAP = GB ? 2 : 4, tiles = []; { const tw = Math.floor((TT.gw - 2 * GAP) / 3), th = Math.floor((TT.gh - GAP) / 2); for (let i = 0; i < 6; i++) tiles.push([TT.gx + (i % 3) * (tw + GAP), TT.gy + Math.floor(i / 3) * (th + GAP), tw, th]); }
   R.drawTop = (g, t) => {
     const [W, H] = top; g.fillStyle = C.ink; g.fillRect(0, 0, W, H);
     if (G.phase === 'welcome' || G.phase === 'end') return;
     if (G.phase === 'lobby') return lobby(g, t);
     if (G.phase === 'connect') { text(g, 'Conectando con la reunión…', W / 2, H / 2 - 8, C.paper, 'center'); const bw = GB ? 60 : 90, n = Math.floor((t * 6) % 10); for (let k = 0; k < 10; k++) { g.fillStyle = k <= n ? C.paper : (GB ? C.dark : C.ink); g.fillRect(W / 2 - bw / 2 + k * (bw / 10), H / 2 + 4, bw / 10 - 1, 3); } if (!GB) { g.fillStyle = C.paper; } return; }
     // header
-    const blink = Math.floor(t * 1.6) % 2; g.fillStyle = C.paper; if (blink) g.fillRect(3, 3, 3, 3); text(g, fmt(Math.min(MEETING, Math.max(0, G.T - G.startT))), W - 3, 2, C.paper, 'right');
+    const blink = Math.floor(t * 1.6) % 2; g.fillStyle = C.paper; const hm = GB ? 3 : 8; if (blink) g.fillRect(hm, GB ? 3 : 7, 3, 3); text(g, fmt(Math.min(MEETING, Math.max(0, G.T - G.startT))), W - hm, GB ? 2 : 5, C.paper, 'right');
     const spk = curLine()[0];
     tiles.forEach(([x, y, w, h], i) => {
       if (!G.joined[i]) { g.fillStyle = GB ? C.dark : C.ink; g.fillRect(x, y, w, h); if (!GB) { g.fillStyle = C.paper; for (let k = 0; k < w; k += 3) g.fillRect(x + k, y, 1, 1), g.fillRect(x + k, y + h - 1, 1, 1); } return; }
@@ -109,18 +109,19 @@ export function makePixelRenderer(V, base = './') {
       // chrome: name chip, mic, speaking frame, weak connection
       const name = GB ? CAST[i].short.toUpperCase().slice(0, 9) : (NAME[i] || CAST[i].name);
       const muted = CAST[i].you ? !G.mic : CAST[i].open ? false : !(spk === i);
-      const cw = chip(g, name, x + 1, y + h - FONTH - 4, true);
+      const cw = chip(g, name, x + (GB ? 1 : 3), y + h - FONTH - (GB ? 4 : 7), true);
       if (spk === i && !(s.frozen > 0)) { g.fillStyle = C.paper; g.fillRect(x, y, w, 1); g.fillRect(x, y + h - 1, w, 1); g.fillRect(x, y, 1, h); g.fillRect(x + w - 1, y, 1, h); if (Math.floor(t * 6) % 2) { g.fillRect(x + w - 8, y + 3, 1, 3); g.fillRect(x + w - 6, y + 2, 1, 5); g.fillRect(x + w - 4, y + 3, 1, 3); } }
     });
     // captions
     const cl = curLine();
-    if (cl[0] >= 0) { const who = CAST[cl[0]].short, cap = cl[2] || cl[1], maxW = W - 8; const all = wrap(`${who}: ${cap}`, maxW), per = GB ? 1 : 2, page = Math.floor(G.lineT / (GB ? 1.7 : 3.4)) % Math.ceil(all.length / per), lines = all.slice(page * per, page * per + per);
-      lines.forEach((ln, k) => { const y = TT.cap + k * (FONTH + 3); if (!GB) { g.fillStyle = C.ink; g.fillRect(2, y - 1, W - 4, FONTH + 3); } text(g, ln, 4, y, C.paper); });
-      if (page === 0) { const nw = textW(who + ':'); g.fillStyle = C.paper; g.fillRect(3, TT.cap - 1, nw + 2, FONTH + 2); text(g, who + ':', 4, TT.cap, C.ink); } }
+    if (cl[0] >= 0) { const who = CAST[cl[0]].short, cap = cl[2] || cl[1];
+      if (GB) { const all = wrap(`${who}: ${cap}`, W - 8), page = Math.floor(G.lineT / 1.7) % all.length; text(g, all[page], 4, TT.cap, C.paper); }
+      else { const ind = textW(who) + 12, all = wrap(cap, TT.gw - ind), pages = Math.ceil(all.length / 2), page = Math.floor(G.lineT / 3.4) % pages, lines = all.slice(page * 2, page * 2 + 2);
+        chip(g, who, TT.gx, TT.cap - 2, false); lines.forEach((ln, k) => text(g, ln, TT.gx + ind, TT.cap + k * 13, C.paper)); } }
     // control bar
     { const [sx, sy, sw, sh] = R.soundRect; spr(g, MS, G.soundOn === false ? 'i_spkoff' : 'i_spk', sx + sw / 2, sy + sh / 2); }
     // HR notification
-    if (G.toast) { const tw = GB ? 104 : 150, th = GB ? 30 : 34, tx = W - tw - 3, ty = TT.gy + 2; win(g, tx, ty, tw, th);
+    if (G.toast) { const tw = GB ? 104 : 150, th = GB ? 30 : 34, tx = W - tw - (GB ? 3 : TT.gx + 4), ty = TT.gy + (GB ? 2 : 4); win(g, tx, ty, tw, th);
       spr(g, MS, G.toast.app === 'Correo' ? 'i_mail' : 'i_cal', tx + (GB ? 9 : 9), ty + (GB ? 8 : 8)); text(g, GB ? G.toast.app.toUpperCase() : G.toast.app, tx + (GB ? 16 : 17), ty + (GB ? 5 : 5), C.ink);
       const lines = wrap(G.toast.s, tw - 8).slice(0, 2); lines.forEach((ln, k) => text(g, ln, tx + 4, ty + (GB ? 14 : 15) + k * (FONTH + 2), C.ink)); }
     if (G.glitch > 0) { for (let k = 0; k < 18; k++) { const yy = Math.random() * H | 0; g.drawImage(g.canvas, 0, yy, W, 2, (Math.random() - 0.5) * 16 * G.glitch, yy, W, 2); } }
@@ -185,15 +186,16 @@ export function makePixelRenderer(V, base = './') {
                ['mic', 'Micro', 'Ramón pregunta. Tú contestas.'], ['meters', 'Sueño y sospecha', 'Si se llenan, aviso.']];
   function sprFit(g, name, cx, cy, mw, mh) { const f = MS.f[name]; if (!f) return; const [sx, sy, w, h] = f, k = Math.min(1, mw / w, mh / h), dw = Math.max(1, Math.round(w * k)), dh = Math.max(1, Math.round(h * k)); g.imageSmoothingEnabled = false; g.drawImage(MS.img, sx, sy, w, h, Math.round(cx - dw / 2), Math.round(cy - dh / 2), dw, dh); }
   function howTo(g, W, H, t) {
-    const ink = C.ink, x0 = GB ? 6 : 12, ic = GB ? 20 : 30, row = GB ? 19 : 29, y0 = GB ? 5 : 16, tx = x0 + ic + (GB ? 4 : 8);
-    if (!GB) text(g, 'Normas.', x0, 4, ink);
-    HOW.forEach(([k, name, desc], i) => { const y = y0 + i * row + (GB ? 0 : 6), cy = y + Math.round(row / 2) - 2;
+    const ink = C.ink, x0 = GB ? 6 : 16, ic = GB ? 20 : 28, row = GB ? 19 : 27, y0 = GB ? 5 : 30, tx = x0 + ic + (GB ? 4 : 12);
+    if (!GB) text(g, 'Normas.', x0, 12, ink);
+    HOW.forEach(([k, name, desc], i) => { const y = y0 + i * row, cy = y + Math.round(row / 2) - (GB ? 2 : 3);
       if (k === 'mic') { const s = GB ? 13 : 18; g.fillStyle = ink; g.fillRect(x0 + ic / 2 - s / 2, cy - s / 2, s, s); g.fillStyle = C.paper; g.fillRect(x0 + ic / 2 - s / 2 + 1, cy - s / 2 + 1, s - 2, s - 2); spr(g, MS, 'i_micoff', x0 + ic / 2, cy); }
       else if (k === 'meters') { icon(g, 'z', x0 + 2, cy - 7, ink); icon(g, 'eye', x0 + 2, cy + 2, ink); g.fillStyle = ink; g.fillRect(x0 + 10, cy - 6, ic - 12, 3); g.fillRect(x0 + 10, cy + 3, Math.round((ic - 12) / 2), 3); }
-      else sprFit(g, 'ic_' + k, x0 + ic / 2, cy, ic + 6, row);
-      text(g, GB ? name.toUpperCase() : name, tx, cy - (GB ? 8 : 9), ink); text(g, desc, tx, cy + (GB ? 1 : 2), ink); });
-    const msg = G.ready ? (G.lobbyAdmitted ? 'Entrando…' : 'Esperando al anfitrión…') : 'Toca para entrar', w = textW(msg) + 10, bx = Math.round((W - w) / 2), by = H - (GB ? 14 : 19);
-    { g.fillStyle = G.ready ? C.paper : ink; g.fillRect(bx, by, w, FONTH + 5); if (G.ready) { g.fillStyle = ink; g.fillRect(bx, by, w, 1); g.fillRect(bx, by + FONTH + 4, w, 1); } text(g, msg, W / 2, by + 3, G.ready ? ink : C.paper, 'center'); }
+      else sprFit(g, 'ic_' + k, x0 + ic / 2, cy, ic, row - 4);
+      text(g, GB ? name.toUpperCase() : name, tx, cy - (GB ? 8 : 10), ink); text(g, desc, tx, cy + (GB ? 1 : 2), ink); });
+    const msg = G.ready ? (G.lobbyAdmitted ? 'Entrando…' : 'Esperando al anfitrión…') : 'Toca para entrar', bh = GB ? FONTH + 5 : 18, w = textW(msg) + (GB ? 10 : 24), bx = GB ? Math.round((W - w) / 2) : x0, by = H - (GB ? 14 : 8 + bh);
+    g.fillStyle = G.ready ? C.paper : ink; g.fillRect(bx, by, w, bh); if (G.ready) { g.fillStyle = ink; g.fillRect(bx, by, w, 1); g.fillRect(bx, by + bh - 1, w, 1); g.fillRect(bx, by, 1, bh); g.fillRect(bx + w - 1, by, 1, bh); }
+    text(g, msg, bx + w / 2, by + Math.round((bh - FONTH) / 2) + (GB ? 0 : 1), G.ready ? ink : C.paper, 'center');
   }
   // tiny pixel icons: z for sleep, an eye for suspicion
   const ICONS = { z: ['#####', '...#.', '..#..', '.#...', '#####'], eye: ['.###.', '#.#.#', '#####', '.###.', '.....'] };
@@ -210,9 +212,10 @@ export function makePixelRenderer(V, base = './') {
   function bar(g, x, y, w, v, t, ink, paper) { g.fillStyle = ink; g.fillRect(x, y, w, 5); g.fillStyle = paper; g.fillRect(x + 1, y + 1, w - 2, 3); if (v > 0.9 && Math.floor(t * 2.5) % 2) return; g.fillStyle = ink; g.fillRect(x + 1, y + 1, Math.round((w - 2) * clamp(v, 0, 1)), 3); }
   function hud(g, W, H, t) {
     const ink = C.ink, paper = GB ? C.light : C.paper, bw = GB ? 22 : 34;
-    g.fillStyle = paper; g.fillRect(0, 0, W, GB ? 11 : 13);
-    icon(g, 'z', 4, 4, ink); bar(g, 11, 4, bw, G.sleep, t, ink, paper); icon(g, 'eye', 18 + bw, 4, ink); bar(g, 25 + bw, 4, bw, G.susp, t, ink, paper);
-    for (let k = 0; k < 3; k++) { const x = W - 22 + k * 6; g.fillStyle = ink; g.fillRect(x, 4, 5, 5); if (k >= G.strikes) { g.fillStyle = paper; g.fillRect(x + 1, 5, 3, 3); } }
+    const m = GB ? 4 : 8, hy = GB ? 4 : 8, sq = GB ? 5 : 6, gap = GB ? 6 : 12;
+    g.fillStyle = paper; g.fillRect(0, 0, W, GB ? 11 : 20);
+    icon(g, 'z', m, hy, ink); bar(g, m + 8, hy, bw, G.sleep, t, ink, paper); const ex = m + 8 + bw + gap; icon(g, 'eye', ex, hy, ink); bar(g, ex + 8, hy, bw, G.susp, t, ink, paper);
+    for (let k = 0; k < 3; k++) { const x = W - m - 3 * sq - 4 + k * (sq + 2); g.fillStyle = ink; g.fillRect(x, hy - (GB ? 0 : 1), sq, sq); if (k >= G.strikes) { g.fillStyle = paper; g.fillRect(x + 1, hy - (GB ? 0 : 1) + 1, sq - 2, sq - 2); } }
     // mic
     const [mx, my, mw, mh] = R.micRect; if (G.ask && Math.floor(t * 3) % 2) { g.fillStyle = C.ink; g.fillRect(mx - 2, my - 2, mw + 4, mh + 4); }
     g.fillStyle = G.mic ? C.paper : C.ink; g.fillRect(mx, my, mw, mh); g.fillStyle = G.mic ? C.ink : C.paper; g.fillRect(mx + 1, my + 1, mh - 2, mh - 2);
@@ -221,15 +224,15 @@ export function makePixelRenderer(V, base = './') {
     if (G.ask) { const k = Math.max(0, 1 - G.ask.t / G.ask.dur), bh = Math.round((mh + 4) * k); g.fillStyle = C.ink; g.fillRect(mx - 6, my - 2, 3, mh + 4); g.fillStyle = C.paper; g.fillRect(mx - 5, my - 1 + (mh + 2 - bh), 1, bh); }
     // tip: name of the object under the stylus
     // notes (hints, warnings)
-    if (G.note) { const lines = wrap(GB ? G.note.text.toUpperCase() : G.note.text, W - 30).slice(0, 3), w = Math.max(...lines.map(textW)) + 8, h = lines.length * (FONTH + 3) + 4, x = (W - w) / 2, y = GB ? 30 : 22;
+    if (G.note) { const lines = wrap(GB ? G.note.text.toUpperCase() : G.note.text, W - 30).slice(0, 3), w = Math.max(...lines.map(textW)) + (GB ? 8 : 16), h = lines.length * (FONTH + 3) + (GB ? 4 : 8), x = Math.round((W - w) / 2), y = GB ? 30 : H - 8 - h - 1;
       const inv = G.note.warn; g.fillStyle = inv ? C.paper : C.ink; g.fillRect(x, y, w, h); g.fillStyle = inv ? C.ink : C.paper; g.fillRect(x + 1, y + 1, w - 2, h - 2); if (!inv) { g.fillStyle = C.ink; g.fillRect(x + 2, y + 2, w - 4, h - 4); }
-      lines.forEach((l, k) => text(g, l, W / 2, y + 3 + k * (FONTH + 3), inv ? C.paper : C.paper, 'center')); }
+      lines.forEach((l, k) => text(g, l, W / 2, y + (GB ? 3 : 4) + k * (FONTH + 3), inv ? C.paper : C.paper, 'center')); }
   }
   // eyelids: dithered edge, closing from top and bottom; micro-sleeps snap them shut for a moment
   function lids(g, W, H) {
     if (!G.live) return; const microK = G.micro > 0 ? Math.sin(Math.min(1, (0.55 - G.micro) / 0.55) * Math.PI) : 0, asleep = G.asleepT >= 0 ? Math.min(1, G.asleepT / 0.5) : 0;
     const k = clamp(Math.max(0, G.sleep - 0.45) * 0.95 + G.nod * 0.25 + microK * 0.7 + asleep, 0, 1); if (k <= 0.01) return;
-    const h = Math.round(H / 2 * k), band = GB ? 4 : 8; g.fillStyle = C.ink; g.fillRect(0, 0, W, h); g.fillRect(0, H - h, W, h);
+    const h = Math.round(H / 2 * k), band = GB ? 4 : 8; g.fillStyle = C.ink; g.fillRect(0, 0, W, h); g.fillRect(0, H - h, W, h); clearText(g, 0, 0, W, h + 2); clearText(g, 0, H - h - 2, W, h + 2);
     for (let y = 0; y < band; y++) for (let x = 0; x < W; x++) { const kk = 1 - y / band; if (bayer(x, y) < kk) { g.fillRect(x, h + y, 1, 1); g.fillRect(x, H - h - 1 - y, 1, 1); } }
   }
   return R;

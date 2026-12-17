@@ -1,54 +1,34 @@
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-html, body { height: 100%; }
-body {
+html, body {
   background: #fff; color: #1a1a1a;
   font-family: Helvetica, "Helvetica Neue", Arial, sans-serif;
-  min-height: 100vh; min-height: 100dvh;
-  display: grid; place-items: center; overflow: hidden;
+  min-height: 100vh; min-height: 100dvh; overflow: hidden;
   -webkit-user-select: none; user-select: none;
   -webkit-tap-highlight-color: transparent; touch-action: manipulation;
 }
-.stage { display: flex; flex-direction: column; align-items: center; gap: 4px; }
-.back { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: #1a1a1a; text-decoration: none; opacity: .5; }
+/* same stage, DS size and DS photo as the portfolio (web/css/style.css), so opening the game doesn't move anything */
+.stage { position: fixed; inset: 0; display: grid; place-items: center; padding: calc(44px + env(safe-area-inset-top)) 0 calc(34px + env(safe-area-inset-bottom)); }
+.back { position: fixed !important; left: 18px; top: 14px; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: #1a1a1a; text-decoration: none; opacity: .5; }
 .back:hover { opacity: 1; }
-.hint { font-size: 10px; letter-spacing: .06em; text-transform: uppercase; opacity: .4; }
-.hint b { font-weight: 700; }
-@media (hover: none) { .hint { display: none; } }
-
-/* DS photo is 1024x1000; positions measured on it */
-.ds {
-  --w: min(100vw, calc((100vh - 40px) * 1.024));
-  --w: min(100vw, calc((100dvh - 40px) * 1.024));
-  width: var(--w); aspect-ratio: 1024 / 1000; position: relative;
-}
+.ds { position: relative; width: min(94vw, calc((100dvh - 44px - 44px) * 1014 / 990), 1100px); aspect-ratio: 1014 / 990; }
 /* phones in portrait: zoom into the screens (everything is playable by touch) */
 @media (max-aspect-ratio: 4/5) and (max-width: 700px) {
-  .stage { width: 100vw; overflow: hidden; }
-  .ds {
-    --w: min(205vw, calc((100vh - 30px) * 1.024));
-    --w: min(205vw, calc((100dvh - 30px) * 1.024));
-    flex: none;
-  }
-  .back { position: relative; z-index: 2; }
+  .stage { overflow: hidden; padding: 0; }
+  .ds { width: min(205vw, calc((100dvh - 30px) * 1014 / 990)); flex: none; }
 }
-.shell { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.scr { position: absolute; background: #050507; overflow: hidden; }
-.scr.top { left: 29.59%; top: 8.4%;  width: 39.55%; height: 28.5%; }
-.scr.bot { left: 29.49%; top: 53.6%; width: 39.65%; height: 30.5%; }
+.shell { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
+.scr { position: absolute; background: #fff; overflow: hidden; z-index: 1; }
+.scr.top { left: 29.2%; top: 7.8%;  width: 40.2%; height: 29.2%; }
+.scr.bot { left: 29.0%; top: 53.4%; width: 40.7%; height: 31.4%; }
+.scr::after { content: ''; position: absolute; inset: 0; z-index: 6; pointer-events: none; box-shadow: inset 0 0 0 1px rgba(0,0,0,.2), inset 0 3px 7px -2px rgba(0,0,0,.26); }
 .scr canvas { width: 100%; height: 100%; display: block; touch-action: none; }
-.scr.bot canvas { cursor: crosshair; }
 @media (hover: hover) { .scr.bot canvas { cursor: none; } }
-.scr.top canvas { filter: grayscale(1) contrast(1.06); }
 
-/* stylus: tip sits exactly on the pointer */
-.stylus {
-  position: absolute; width: 3.2%; height: auto; aspect-ratio: 40 / 400;
-  transform-origin: 50% 0; transform: translate(-50%, 0) rotate(-32deg);
-  pointer-events: none; opacity: 0; transition: opacity .15s; z-index: 5;
-  filter: drop-shadow(6px 10px 6px rgba(0,0,0,.35));
-}
+/* the portfolio's real stylus: tip on the pointer, same size relative to the DS */
+.stylus { position: absolute; width: 60.66%; height: auto; margin: -3.31% 0 0 -3.31%; transform-origin: 5.45% 5.45%;
+  pointer-events: none; opacity: 0; transition: opacity .15s; z-index: 5; }
 .stylus.on { opacity: 1; }
-.stylus.down { transform: translate(-50%, 0) rotate(-32deg) scale(.97); filter: drop-shadow(2px 4px 2px rgba(0,0,0,.45)); }
+.stylus.down { transform: rotate(-3deg) translate(.6px, .8px); }
 
 button {
   -webkit-appearance: none; appearance: none; border: 0; background: transparent; cursor: pointer;
