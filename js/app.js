@@ -173,7 +173,7 @@
       mic: [53.4, 48.7]
     },
     vert: {
-      src: '/assets/img/ds-v.webp',
+      src: '/assets/img/ds-v.webp?v=2',
       dpad: { x: 12.6, y: 64.3, w: 13.8, h: 12.1 },
       btn: { x: [87.0, 57.9], y: [81.25, 62.7], a: [92.9, 62.7], b: [87.1, 67.4] }, btnSize: [5.9, 5.2],
       start: [80.3, 78.2], select: [80.3, 83.2], smallSize: [3.9, 3.4],
@@ -217,7 +217,7 @@
     el.ds.classList.toggle('crop', mobile && vertical);
     document.body.classList.toggle('v-mode', vertical || (mobile && r === 'ideas'));
     document.body.classList.toggle('m-mode', mobile);
-    const src = (mobile && vertical) ? '/assets/img/ds-v-m.webp' : SHELL[kind].src;
+    const src = (mobile && vertical) ? '/assets/img/ds-v-m.webp?v=2' : SHELL[kind].src;
     if (!el.shell.getAttribute('src') || !el.shell.src.endsWith(src)) el.shell.src = src;
     if (kind !== shellKind) { shellKind = kind; buildHardware(); }
   }
@@ -810,15 +810,25 @@
       const meta = [p.client && `<span class="m-client">${esc(p.client)}</span>`, agency(p) && `<span>${esc(agency(p))}</span>`, p.year && `<span>${esc(p.year)}</span>`].filter(Boolean).join('');
       const credits = p.credits.map(c => `<div class="credit"><dt>${esc(c.role)}</dt><dd>${c.names.map(esc).join('<br>')}</dd></div>`).join('');
       // premios agrupados por festival: el festival en DS, debajo medalla y categoría
-      const awardLine = a => { const [m, ...rest] = tx(a).split(' · '); return `<li>${rest.length ? `<b>${esc(m)}</b> ${esc(rest.join(' · '))}` : `<b>${esc(m)}</b>`}</li>`; };
+      const awardLine = a => { const [m, ...rest] = tx(a).split(' · '); return `<li>${rest.length ? `<span class="aw-medal">${esc(m)}</span> <b>${esc(rest.join(' · '))}</b>` : `<b>${esc(m)}</b>`}</li>`; };
+      // móvil: resumen por festival («x1 oro», «x2 plata»…), en el orden en que aparecen
+      const awardSum = items => { const c = []; items.forEach(a => { const m = tx(a).split(' · ')[0].toLocaleLowerCase(lang); let o = c.find(x => x.m === m); if (!o) c.push(o = { m, n: 0 }); o.n++; }); return `<ul class="aw-sum">${c.map(o => `<li>x${o.n} ${esc(o.m)}</li>`).join('')}</ul>`; };
       const fests = []; (p.awards || []).forEach(a => { const f = a.festival || ''; let g = fests.find(x => x.f === f); if (!g) fests.push(g = { f, items: [] }); g.items.push(a); });
-      const awards = fests.length ? `<h2 class="sub">${t('awards')}</h2><div class="awards">${fests.map(g => `<div class="aw-fest">${g.f ? `<h3>${esc(g.f)}</h3>` : ''}<ul>${g.items.map(awardLine).join('')}</ul></div>`).join('')}</div>` : '';
+      // por importancia: dentro de cada festival, de oro a shortlist; los festivales, por su mejor premio y luego por cuántos
+      const RANK = ['grand prix', 'oro', 'plata', 'bronce', 'shortlist'];
+      const rank = a => { const k = RANK.indexOf((a.es || '').split(' · ')[0].toLocaleLowerCase('es')); return k < 0 ? RANK.length : k; };
+      const PRESTIGE = ['El Ojo de Iberoamérica', 'El Sol', 'FIAP', 'AD Social Media Awards'];
+      const pr = f => { const k = PRESTIGE.indexOf(f); return k < 0 ? PRESTIGE.length : k; };
+      fests.forEach(g => g.items.sort((x, y) => rank(x) - rank(y)));
+      const score = g => RANK.map((_, k) => g.items.filter(a => rank(a) === k).length);
+      fests.sort((x, y) => { const a = score(x), b = score(y); for (let k = 0; k < a.length; k++) if (a[k] !== b[k]) return b[k] - a[k]; return pr(x.f) - pr(y.f); });
+      const awards = fests.length ? `<h2 class="sub">${t('awards')}</h2><div class="awards">${fests.map(g => `<div class="aw-fest">${g.f ? `<h3>${esc(g.f)}</h3>` : ''}<ul class="aw-full">${g.items.map(awardLine).join('')}</ul>${awardSum(g.items)}</div>`).join('')}</div>` : '';
       const link = m.link ? `<p class="ext-link"><a href="${esc(m.link.url)}" target="_blank" rel="noopener">${esc(m.link.label)}</a></p>` : '';
       const note = p.note ? `<p class="note">${linkify(tx(p.note), m.link)}</p>` : '';
       const b = screen(el.bottom, `<article class="info" tabindex="0" aria-label="${esc(title(p))}">
         <h1>${esc(title(p))}</h1>
         <p class="meta">${meta}</p>
-        <p class="body">${esc(tx(p.text))}</p>
+        ${paras(tx(p.text))}
         ${link}
         ${credits ? `<dl class="credits">${credits}</dl>` : ''}${awards}${note}
       </article>
@@ -829,7 +839,7 @@
       mFicha(`<article class="mf-body">
         <h2 class="mf-title">${esc(title(p))}</h2>
         <p class="meta">${meta}</p>
-        <p class="body">${esc(tx(p.text))}</p>
+        ${paras(tx(p.text))}
         ${link}
         ${credits ? `<dl class="credits">${credits}</dl>` : ''}${awards}${note}
       </article>
@@ -841,6 +851,8 @@
     }
     setTitle();
   }
+  // texto de la idea: cada línea en blanco del content.json separa un párrafo
+  const paras = s => (s || '').split(/\n\s*\n/).map(x => x.trim()).filter(Boolean).map(x => `<p class="body">${esc(x)}</p>`).join('');
   function mFicha(html) {
     let f = $('#m-ficha');
     if (!html) { if (f) f.remove(); return; }
@@ -1440,17 +1452,25 @@
       const dl = R.left + 0.5005 * R.width - 0.493 * Wd, dt = R.top + 0.231 * R.height - 0.224 * Hd;
       w = Wd / VID_DS.w; h = w * VID_DS.vh / VID_DS.vw; l = dl - VID_DS.l * w; tp = dt - VID_DS.t * h;
     } else { w = R.width / VID_DS.w; h = w * VID_DS.vh / VID_DS.vw; l = R.left - VID_DS.l * w; tp = R.top - VID_DS.t * h; }
-    // el vídeo se coloca UNA vez en su sitio final (encima de la DS); nada de cambiar su tamaño mientras se reproduce
-    Object.assign(v.style, { left: l + 'px', top: tp + 'px', width: w + 'px', height: h + 'px', transformOrigin: '0 0', transform: '' });
+    // posición de partida: en el móvil vertical, el vídeo cubre TODA la pantalla (sus bordes quedan fuera: nunca se ve un corte),
+    // centrado en la DS; en el resto, el vídeo completo, centrado y sin cortar
+    let fw, fh, fl, ft;
+    if (crop) {
+      fh = innerHeight; fw = fh * VID_DS.vw / VID_DS.vh;
+      if (fw < innerWidth) { fw = innerWidth; fh = fw * VID_DS.vh / VID_DS.vw; }
+      fl = Math.min(0, Math.max(innerWidth - fw, innerWidth / 2 - (VID_DS.l + VID_DS.w / 2) * fw)); ft = (innerHeight - fh) / 2;
+    } else { fw = Math.min(innerWidth, innerHeight * VID_DS.vw / VID_DS.vh); fh = fw * VID_DS.vh / VID_DS.vw; fl = (innerWidth - fw) / 2; ft = (innerHeight - fh) / 2; }
+    const fits = !crop && l >= -1 && tp >= -1 && l + w <= innerWidth + 1 && tp + h <= innerHeight + 1;
+    if (fits) { Object.assign(v.style, { left: l + 'px', top: tp + 'px', width: w + 'px', height: h + 'px', transformOrigin: '0 0', transform: '' }); v.classList.add('aligned'); return true; }
+    Object.assign(v.style, { left: fl + 'px', top: ft + 'px', width: fw + 'px', height: fh + 'px', transformOrigin: '0 0', transform: '' });
     v.classList.add('aligned');
-    // si así no cabe en la ventana, empieza entero (sin cortar la funda) y se acerca a su sitio en el último segundo y medio.
-    // Es una transformación (la mueve la tarjeta gráfica): no provoca tirones en Safari.
-    const fw = Math.min(innerWidth, innerHeight * VID_DS.vw / VID_DS.vh), fl = (innerWidth - fw) / 2, ft = (innerHeight - fw * VID_DS.vh / VID_DS.vw) / 2;
-    const fits = l >= -1 && tp >= -1 && l + w <= innerWidth + 1 && tp + h <= innerHeight + 1;
-    if (fits || v.ended || reduced()) return true;
-    const from = `translate(${fl - l}px, ${ft - tp}px) scale(${fw / w})`;
+    // y solo si la animación funciona de verdad, se acerca en el último segundo y medio hasta encajar con la DS
+    // (si el móvil tiene «reducir movimiento» o el navegador no anima, se queda entero: nunca se corta)
+    if (reduced() || !v.animate) return true;
+    const to = `translate(${l - fl}px, ${tp - ft}px) scale(${w / fw})`;
+    if (v.ended) { v.style.transform = to; return true; }
     const d = v.duration || 5.04, startAt = Math.max(0, d - 1.8), total = (startAt + 1.5) * 1000;
-    const anim = v.animate([{ transform: from, easing: 'linear' }, { transform: from, offset: startAt * 1000 / total, easing: 'cubic-bezier(.45,0,.55,1)' }, { transform: 'none' }], { duration: total, fill: 'forwards' });
+    const anim = v.animate([{ transform: 'none', easing: 'linear' }, { transform: 'none', offset: startAt * 1000 / total, easing: 'cubic-bezier(.45,0,.55,1)' }, { transform: to }], { duration: total, fill: 'forwards' });
     anim.currentTime = Math.min(total, v.currentTime * 1000);
     if (v.paused) anim.pause();
     alignIntro.anim = anim;

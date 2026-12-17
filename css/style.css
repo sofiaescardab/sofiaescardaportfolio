@@ -223,7 +223,10 @@ body.gated .intro-start { visibility: hidden; }
 .awards { margin: 0 0 18px; display: grid; gap: 14px; }
 .aw-fest h3 { margin: 0 0 6px; font-family: var(--ds-font); font-weight: normal; font-size: var(--ds-s); line-height: var(--ds-s); text-transform: uppercase; letter-spacing: 0; color: var(--ink); -webkit-font-smoothing: none; }
 .aw-fest ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; font-size: var(--ds-s); line-height: 24px; }
-.aw-fest b { font-weight: 600; margin-right: .35em; }
+/* el nombre del festival en una negrita fina (la letra DS no tiene negrita propia: se engrosa medio píxel) */
+.aw-fest b { font-weight: normal; }
+.aw-fest h3 { text-shadow: .4px 0 0 currentColor; }
+.aw-medal { margin-right: .35em; }
 .note { font-size: 14px; line-height: 20px; color: var(--ink-soft); margin: 0 0 18px; }
 .note a, .ext-link { color: var(--ink); }
 .ext-link { margin: 0 0 22px; font-size: var(--read); } .ext-link a { color: var(--ink); text-underline-offset: 3px; }
@@ -585,14 +588,9 @@ body.gated .topbar, body.gated .sound, body.gated .intro-skip { visibility: hidd
 }
 /* proyectos en el móvil vertical */
 @media (orientation: portrait) and (max-width: 760px), (orientation: landscape) and (max-height: 500px) {
-  body.v-mode .m-ficha { display: block; }
-  body.m-mode .m-ficha { display: block; width: min(100%, 560px); margin: -6px auto 0; padding: 8px max(24px, env(safe-area-inset-left)) calc(40px + var(--safe-b)); scroll-margin-top: calc(var(--bar) + var(--safe-t) + 8px); }
-  body.m-mode .ds.crop .scr-text .info { overflow: hidden; }
-  body.m-mode .ds.crop .scr-text .info .body { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
-  body.m-mode .ds.crop .scr-text .info > :not(h1):not(.meta):not(.body) { display: none; }
-  body.m-mode .ds.crop .scr-text .scroll-hint { display: none; }
-  body.m-mode .ds.crop .m-more { display: block; position: absolute; left: 0; right: 0; bottom: 0; z-index: 4; padding: 10px 0 12px; font-size: var(--ds-s); line-height: var(--ds-s); text-transform: uppercase; background: linear-gradient(rgba(255,255,255,0), #fff 45%); -webkit-font-smoothing: none; }
-  body.m-mode .ds.crop .scr-profile .about { overflow: hidden; -webkit-mask: linear-gradient(#000 70%, transparent); mask: linear-gradient(#000 70%, transparent); }
+  body.m-mode .m-ficha { width: min(100%, 560px); margin: -6px auto 0; padding: 8px max(24px, env(safe-area-inset-left)) calc(40px + var(--safe-b)); scroll-margin-top: calc(var(--bar) + var(--safe-t) + 8px); }
+  /* como en la web: toda la ficha dentro de la pantalla de abajo, deslizando con el dedo */
+  body.m-mode .ds.crop .scr-text .info, body.m-mode .ds.crop .scr-profile .about { overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
   .m-ficha .mf-title { font-weight: normal; font-size: var(--ds-l); line-height: var(--ds-l); margin: 0 0 12px; text-transform: uppercase; -webkit-font-smoothing: none; text-wrap: balance; }
   .m-ficha .meta { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0 0 20px; font-size: var(--ds-s); line-height: var(--ds-s); text-transform: uppercase; color: var(--ink-soft); -webkit-font-smoothing: none; }
   .m-ficha .body, .m-ficha .note, .m-ficha .credits dd, .m-ficha .awards { font-size: 16px; line-height: 26px; word-spacing: 4px; -webkit-font-smoothing: none; text-wrap: pretty; }
@@ -634,6 +632,9 @@ body.gated .topbar, body.gated .sound, body.gated .intro-skip { visibility: hidd
   .m-ficha { width: min(100% - 48px, 620px); margin: 24px auto 0; padding: 0 0 calc(40px + var(--safe-b)); }
 }
 
+/* la ficha y el «Sigue leyendo» de debajo de la consola ya no se usan: todo va dentro de la pantalla */
+.m-ficha, .m-more { display: none !important; }
+
 /* ---- campañas con varios vídeos: menú de piezas bajo el vídeo ---- */
 .vid-menu { display: flex; justify-content: center; gap: 1.6em; flex: none; margin: -1.5cqh 0 0; font-size: var(--ui-scr); text-transform: uppercase; -webkit-font-smoothing: none; }
 .vid-menu button { padding: .55em .35em; margin: -.55em -.35em; color: #8a8f94; }
@@ -641,3 +642,54 @@ body.gated .topbar, body.gated .sound, body.gated .intro-skip { visibility: hidd
 .vid-menu button[aria-pressed="true"] { color: #111; }
 .media-box > video.vert { width: min(100cqw, 100cqh * 9 / 16); aspect-ratio: 9 / 16; }
 .viewer video.in-viewer.vert { width: min(94vw, calc((100dvh - 110px) * 9 / 16)); aspect-ratio: 9 / 16; }
+
+/* párrafos seguidos dentro de una ficha */
+.info .body + .body, .m-ficha .body + .body { margin-top: -8px; }
+
+/* premios: en el móvil, solo el recuento por festival; en el ordenador, la lista completa */
+.aw-sum { display: none; }
+@media (orientation: portrait) and (max-width: 760px), (orientation: landscape) and (max-height: 500px) {
+  .aw-fest .aw-full { display: none; }
+  .aw-fest .aw-sum { display: grid; }
+  .awards { grid-template-columns: 1fr 1fr; gap: 16px 20px; align-items: start; }   /* en dos columnas, como los créditos */
+  .aw-fest h3 { text-wrap: balance; }
+  .info h2.sub:has(+ .awards) { display: none; }   /* sin el título «Premios» */
+  .info .credits + .awards, .info .credits + h2 + .awards { margin-top: 6px; }
+}
+
+/* ---- menos interlineado en todos los textos de la web (petición de Sofía) ---- */
+:root { --read-lh: 17px; }
+.ds.v .info, .info, .scr-profile .about { --read-lh: 17px; }
+.credits dd, .aw-fest ul, .big-msg, .q-title, .secret, .lib-label { line-height: 17px; }
+.about, .secret p, .noscript { line-height: 1.12; }
+.note { line-height: 15px; }
+.scr { line-height: 1.12; }
+.aw-fest ul { gap: 1px; }
+.info .body + .body, .m-ficha .body + .body { margin-top: -12px; }
+.info .meta { gap: 2px 20px; }
+.credits dt { margin-bottom: 3px; }
+/* más aire entre el borde de la pantalla de abajo y el título de la idea */
+.scr-text { padding-top: 9cqh; }
+@media (max-width: 760px), (max-height: 500px) {
+  .info, .scr-profile .about { --read-lh: 17px; }
+  .credits dd { line-height: 17px; }
+  body.m-mode .ds.crop .scr-text { padding-top: 9cqh; }
+}
+
+/* título de la idea: grande y en negrita sutil, también en el móvil */
+.info h1 { font-size: var(--ds-l); line-height: 30px; text-shadow: .5px 0 0 currentColor; }
+@container (max-width: 280px) { .info h1 { font-size: 24px; line-height: 24px; margin-bottom: 10px; } }
+
+/* móvil: letra un poco más pequeña, más junta y negrita más discreta */
+@media (orientation: portrait) and (max-width: 760px), (orientation: landscape) and (max-height: 500px) {
+  .info, .scr-profile .about, .ds.v .info { --read: 14px; --read-lh: 15px; }
+  .info .meta, .credits dt, .credits dd, .aw-fest h3, .aw-fest ul, .sub, .note { font-size: 14px; line-height: 15px; }
+  .info h1 { font-size: 21px; line-height: 21px; margin-bottom: 8px; text-shadow: none; }
+  .aw-fest h3 { text-shadow: .3px 0 0 currentColor; }
+  .info .meta { margin-bottom: 14px; }
+  .info .body { margin-bottom: 16px; }
+  .info .body + .body { margin-top: -8px; }
+  .credits { gap: 12px 18px; }
+  .awards { gap: 12px 18px; }
+}
+@container (max-width: 280px) { .info h1 { font-size: 19px; line-height: 19px; } }
