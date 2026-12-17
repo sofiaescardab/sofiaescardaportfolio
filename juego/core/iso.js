@@ -147,6 +147,12 @@ export function makeIsoRenderer(base = './') {
   R.drawBot = (g, t, dt) => {
     room(g, t);
     if (G.phase === 'welcome' || G.phase === 'end') { deskAndYou(g, t); return; }
+    if (G.phase === 'lobby' || G.phase === 'connect') {                                // what each thing does, then tap to join
+      const [W, H] = R.bot; g.fillStyle = P.paper; g.fillRect(0, 0, W, H);
+      [['Café', 'Te despierta. Dos sorbos.'], ['Bolsas de Vinted', 'Ábrelas. Te entretienen.'], ['Pintaúñas', 'Píntate las uñas.'], ['Micro', 'Ábrelo si Ramón pregunta.'], ['Sueño y sospecha', 'Si se llenan, aviso.']]
+        .forEach(([a, b], i) => { text(g, a, 12, 10 + i * 24, P.ink); text(g, b, 12, 19 + i * 24, P.ink); });
+      const msg = G.ready ? (G.lobbyAdmitted ? 'Entrando…' : 'Esperando al anfitrión…') : 'Toca para entrar', w = textW(msg) + 10;
+      g.fillStyle = P.ink; g.fillRect((W - w) / 2 | 0, H - 20, w, 13); text(g, msg, W / 2, H - 18, P.paper, 'center'); return; }
     // depth: Ramón behind you when he stands there, otherwise in front of the glass door
     if (ram.y < DESK.y) { ramon(g, t, dt); deskAndYou(g, t); } else { deskAndYou(g, t); ramon(g, t, dt); }
     if (G.held && G.live) CU.draw(g, G.held, R.openRect, R.backRect, t, dt);

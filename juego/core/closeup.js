@@ -3,15 +3,23 @@
 // (una uña, una bolita de miga, una burbuja, una página, una canción, una foto). «Volver a la mesa» lo cierra.
 // Se dibuja en un espacio de diseño de 120 × 72 escalado a píxeles enteros; vale para las tres versiones.
 import { G, MEETING, SFX, text, ditherRect } from './core.js';
+import { makeHands } from './manos.js';
 
 const DW = 120, DH = 72;
 const pick = a => a[Math.floor(Math.random() * a.length)];
 const TRACKS = ['Ruido marrón · 3 h', 'Lo-fi para fingir que trabajas', 'Boleros de tu padre', 'Podcast: cómo salir de una reunión', 'Lluvia sobre un parking', 'Concentración profunda (vol. 4)'];
+// what comes out of each bag (from the first versions of the game)
+const INSIDE = [
+  ['Bolso de imitación', 'de otra imitación.', 'purse'], ['Un jersey de lana', 'talla 2 años.', 'knit'], ['Lo que pediste', 'pero en marrón.', 'dark'],
+  ['Una lámpara', 'con forma de pato.', 'duck'], ['Un solo calcetín', '«El otro se perdió.»', 'sock'], ['Chaqueta vintage', 'huele a abuela.', 'zip'],
+  ['Vestido «como nuevo»', 'tiene una mancha.', 'stain'], ['Otro paquete', 'más pequeño.', 'pack'], ['Una nota:', '«Perdón por el embalaje.»', 'note'],
+];
 const PHOTOS = ['Coco con jersey', 'Coco, ofendido', 'Mamá', 'Coco con jersey (2)'];
 
-export function makeCloseup({ ink, paper, upper = false }) {
+export function makeCloseup({ ink, paper, bg = paper, upper = false, plot = null }) {
+  let BIG = null, BIGkey = '';
   const S = { game: -1 };
-  function fresh() { if (S.game === G.startT) return; Object.assign(S, { game: G.startT, nails: 0, coat: 1, balls: 0, tape: 0, pops: [], vase: false, page: 1, turn: 0, turnDir: 1, bud: false, track: -1, photo: 0, swipe: 0, tapT: 9, last: null, used: {} }); }
+  function fresh() { if (S.game === G.startT) return; Object.assign(S, { game: G.startT, nails: 0, coat: 1, balls: 0, tape: 0, pops: [], vase: false, page: 1, turn: 0, turnDir: 1, bag: 0, bagOpen: false, bud: false, track: -1, photo: 0, swipe: 0, tapT: 9, last: null, used: {} }); }
   fresh();
   let V = null;                                              // current mapping of the design space onto the screen
   const lab = s => upper ? s.toUpperCase() : s;
@@ -28,15 +36,9 @@ export function makeCloseup({ ink, paper, upper = false }) {
       if (S.balls >= 12) return false;
       S.balls++; SFX.tap(); return true;
     }
-    if (id === 'parcel') {
-      if (S.tape < 3) { S.tape++; SFX.pick(); return true; }
-      if (S.vase) return false;
-      const cells = []; for (let r = 0; r < 3; r++) for (let c = 0; c < 7; c++) cells.push([r, c]);
-      const live = cells.filter(([r, c]) => !S.pops.includes(r * 7 + c)); if (!live.length) return false;
-      let best = live[0], bd = 1e9; live.forEach(([r, c]) => { const d = Math.hypot(x - (24 + c * 11 + 4), y - (20 + r * 13 + 4)); if (d < bd) { bd = d; best = [r, c]; } });
-      S.pops.push(best[0] * 7 + best[1]); SFX.pick();
-      if (S.pops.length === 21) S.vase = true;
-      return true;
+    if (id === 'parcel') {                                   // two tugs at the strip, then what's inside; next tap, next bag
+      if (S.bagOpen) { S.bagOpen = false; S.tape = 0; S.bag = (S.bag + 1) % INSIDE.length; SFX.put(); return true; }
+      S.tape++; SFX.pick(); if (S.tape >= 2) { S.bagOpen = true; SFX.flip(); } return true;
     }
     if (id === 'mags') {
       if (x < DW / 2) { if (S.page <= 1) return false; S.page -= 2; S.turnDir = -1; }
@@ -62,22 +64,36 @@ export function makeCloseup({ ink, paper, upper = false }) {
     const Dt = (x, y, w, h, k) => ditherRect(g, X(x), Y(y), Math.round(w * u), Math.round(h * u), k, paper);    // ink area with paper dots
     const disk = (cx, cy, r, c, ring = 0) => { for (let y = Math.floor(cy - r); y <= cy + r; y++) for (let x = Math.floor(cx - r); x <= cx + r; x++) { const d = Math.hypot(x + 0.5 - cx, y + 0.5 - cy); if (d <= r && (!ring || d > r - ring)) P(x, y, 1, 1, c); } };
     const T = (s, x, y, c = ink, al = 'left') => text(g, lab(s), X(x), Y(y), c, al);
-    const live = (G.engage || 0) > 0.05;                     // things only move while you are using them
+    const live = (G.engage || 0) > 0.05;
+    function drawItem(k, cx, cy) {
+      if (k === 'purse') { disk(cx, cy - 10, 9, ink, 2); P(cx - 16, cy - 8, 32, 22, bg); P(cx - 14, cy - 6, 28, 18); P(cx - 13, cy - 5, 26, 16, paper); P(cx - 14, cy - 6, 28, 5); P(cx - 2, cy - 2, 4, 3); Dt(cx - 12, cy + 2, 24, 8, 0.85); }
+      else if (k === 'duck') { disk(cx - 3, cy + 4, 11, ink); disk(cx - 3, cy + 4, 10, paper); disk(cx + 8, cy - 8, 6, ink); disk(cx + 8, cy - 8, 5, paper); P(cx + 13, cy - 9, 6, 3); P(cx + 9, cy - 10, 2, 2); P(cx - 8, cy + 2, 8, 1); P(cx - 18, cy + 14, 30, 1); }
+      else if (k === 'sock') { P(cx - 6, cy - 16, 11, 22); P(cx - 6, cy + 6, 20, 10); disk(cx + 13, cy + 11, 5, ink); P(cx - 5, cy - 15, 9, 20, paper); P(cx - 5, cy + 6, 18, 9, paper); disk(cx + 13, cy + 11, 4, paper); for (let y = cy - 15; y < cy - 9; y += 2) P(cx - 5, y, 9, 1); }
+      else if (k === 'pack') { P(cx - 12, cy - 8, 24, 18); P(cx - 11, cy - 7, 22, 16, paper); P(cx - 11, cy - 5, 22, 2); P(cx - 5, cy - 1, 10, 6); P(cx - 4, cy, 8, 4, paper); }
+      else if (k === 'note') { P(cx - 12, cy - 14, 24, 28); P(cx - 11, cy - 13, 22, 26, paper); for (let l = 0; l < 5; l++) P(cx - 8, cy - 9 + l * 5, l === 4 ? 9 : 16, 1); }
+      else {                                                                                                                // prendas: jersey, marrón, chaqueta, vestido
+        const dress = k === 'stain', top = cy - 16, bot = dress ? cy + 18 : cy + 14;
+        P(cx - 22, top, 44, 10); P(cx - 12, top, 24, bot - top); if (dress) P(cx - 16, cy + 4, 32, bot - cy - 4);
+        P(cx - 21, top + 1, 42, 8, paper); P(cx - 11, top + 1, 22, bot - top - 2, paper); if (dress) P(cx - 15, cy + 5, 30, bot - cy - 6, paper);
+        P(cx - 4, top, 8, 4, bg); P(cx - 4, top + 3, 8, 1);                                                                   // cuello
+        if (k === 'knit') for (let x = cx - 10; x < cx + 10; x += 3) P(x, top + 4, 1, bot - top - 6);
+        if (k === 'dark' || k === 'zip') Dt(cx - 11, top + 1, 22, bot - top - 2, 0.25), Dt(cx - 21, top + 1, 42, 8, 0.25);
+        if (k === 'zip') P(cx, top + 3, 1, bot - top - 4, paper);
+        if (k === 'stain') { disk(cx + 4, cy + 2, 3, ink); P(cx + 7, cy + 5, 2, 2); }
+      }
+    }                     // things only move while you are using them
 
     // panel
-    g.fillStyle = ink; g.fillRect(rx, ry, rw, rh); g.fillStyle = paper; g.fillRect(rx + 1, ry + 1, rw - 2, rh - 2);
+    g.fillStyle = bg; g.fillRect(rx, ry, rw, rh);
     g.save(); g.beginPath(); g.rect(rx + 1, ry + 1, rw - 2, rh - 2); g.clip();
 
-    if (id === 'polish') {
-      const hx = 14, hy = 42;
-      P(hx, hy, 60, 28, paper); F(hx, hy, 60, 28);                                                   // palma
-      for (let k = 0; k < 4; k++) { const fh = k === 1 || k === 2 ? 30 : 25, fx = hx + 3 + k * 14, fy = hy - fh + 1;
-        P(fx, fy, 11, fh, paper); F(fx, fy, 11, fh); P(fx + 2, fy + fh - 6, 7, 1);                   // dedo y nudillo
-        const painted = k < S.nails; if (painted) { P(fx + 2, fy + 2, 7, 7); if (S.coat > 1) P(fx + 3, fy + 3, 1, 2, paper); } else F(fx + 2, fy + 2, 7, 7); }
-      P(hx + 59, hy + 6, 22, 11, paper); F(hx + 59, hy + 6, 22, 11); if (S.nails >= 5) P(hx + 73, hy + 8, 6, 7); else F(hx + 73, hy + 8, 6, 7);     // pulgar
+    if (id === 'polish') {                                                                                                // tu mano izquierda, grande, y el frasco
+      const key = [rx, ry, rw, rh, u].join(); if (key !== BIGkey) { BIG = makeHands({ W: rx + rw, H: ry + rh, k: u * 1.05 }); BIGkey = key; }
+      const tips = [], put = plot ? (x, y, t) => plot(g, x, y, t) : (x, y, t) => { g.fillStyle = t >= 0 && t < 2 ? ink : t < 0 ? ((x + y) & 1 ? ink : paper) : paper; g.fillRect(x, y, 1, 1); };
+      BIG.draw(put, { left: { x: X(44), y: Y(DH) + 8 * u, a: 0.12, nails: S.coat > 1 ? 5 : S.nails, tips }, right: null });
       const bx = 96, by = 14; P(bx, by + 14, 16, 20); Dt(bx + 2, by + 18, 12, 12, 0.35); P(bx + 4, by, 8, 14); P(bx + 3, by + 12, 10, 2, paper);      // frasco
-      if (S.tapT < 0.5 && S.nails > 0) { const k = Math.min(4, S.nails) - 1, fx = k < 4 ? hx + 3 + Math.min(3, k) * 14 + 5 : hx + 76, fy = k < 4 ? hy - (k === 1 || k === 2 ? 30 : 25) : hy + 6;
-        const w = Math.sin(S.tapT * 30) * 1.5; P(fx + w, fy - 22, 2, 20); P(fx + w, fy - 3, 1, 3); }                                                 // pincel
+      if (S.tapT < 0.5 && S.nails > 0 && tips[S.nails - 1]) { const [fx, fy] = tips[S.nails - 1], w = Math.round(Math.sin(S.tapT * 30) * 1.5 * u);   // pincel
+        g.fillStyle = ink; g.fillRect(fx + w, fy - 24 * u, 2 * u, 20 * u); g.fillRect(fx + w - u, fy - 5 * u, 4 * u, 4 * u); }
     } else if (id === 'toast') {
       disk(40, 38, 31, ink); disk(40, 38, 30, paper); disk(40, 38, 25, ink, 1);                                                // plato
       const tx = 20, ty = 18, tw = 40, th = 38;
@@ -89,17 +105,16 @@ export function makeCloseup({ ink, paper, upper = false }) {
       for (let k = 0; k < S.balls; k++) { const bx = 80 + (k % 4) * 8, by = 22 + Math.floor(k / 4) * 9; disk(bx, by, 2.6, ink); P(bx - 1, by - 1, 1, 1, paper); }    // bolitas
       if (S.tapT < 0.4 && S.balls) { const k = S.balls - 1, bx = 80 + (k % 4) * 8, by = 22 + Math.floor(k / 4) * 9; F(bx - 5, by - 5, 10, 10); }
     } else if (id === 'parcel') {
-      const bx = 14, by = 8, bw = 92, bh = 56;
-      if (S.tape < 3) {
-        P(bx, by, bw, bh); Dt(bx + 1, by + 1, bw - 2, bh - 2, 0.12); P(bx + bw / 2 - 1, by, 2, bh, paper);                    // caja cerrada
-        const torn = S.tape / 3; P(bx + bw / 2 - 6, by + bh * torn, 12, bh * (1 - torn), paper); F(bx + bw / 2 - 6, by + bh * torn, 12, bh * (1 - torn));   // cinta
-        if (S.tape) { P(bx + bw / 2 - 6, by, 12, 2, paper); for (let k = 0; k < 3; k++) P(bx + bw / 2 - 5 + k * 4, by + bh * torn - 2, 2, 2); }
-        P(bx + 8, by + 10, 26, 14, paper); F(bx + 8, by + 10, 26, 14); for (let l = 0; l < 3; l++) P(bx + 11, by + 13 + l * 3, l === 2 ? 12 : 20, 1);   // etiqueta
+      const it = INSIDE[S.bag], bx = 22, by = 6, bw = 76, bh = 44;
+      if (!S.bagOpen) {                                                                                                  // bolsa cerrada: tira que se arranca
+        P(bx + 3, by + 3, bw, bh); Dt(bx + 3, by + 3, bw, bh, 0.6); P(bx, by, bw, bh); P(bx + 1, by + 1, bw - 2, bh - 2, paper);
+        const sy = by + 5, torn = Math.round((bw - 4) * S.tape / 2); P(bx + 2 + torn, sy, bw - 4 - torn, 4); Dt(bx + 2 + torn, sy + 1, bw - 4 - torn, 2, 0.35);
+        if (S.tape) for (let x = 0; x < torn; x += 4) P(bx + 2 + x, sy + 2, 2, 1);
+        P(bx + 24, by + 16, 28, 18, paper); F(bx + 24, by + 16, 28, 18); P(bx + 27, by + 19, 14, 2); P(bx + 27, by + 23, 20, 1); for (let x = 0; x < 20; x += 2) P(bx + 27 + x, by + 26, 1, 5);
+        for (let k = 0; k < INSIDE.length; k++) (k === S.bag ? P : F)(60 - INSIDE.length * 2 + k * 4, 56, 2, 2);         // cuántas bolsas quedan
       } else {
-        P(bx - 8, by + 4, 10, bh - 8); P(bx + bw - 2, by + 4, 10, bh - 8); F(bx, by, bw, bh); P(bx + 1, by + 1, bw - 2, bh - 2, paper);   // solapas abiertas
-        if (S.vase) { const vx = 60; P(vx - 7, 20, 14, 3); P(vx - 4, 23, 8, 6); P(vx - 12, 29, 24, 26); P(vx - 9, 55, 18, 3); Dt(vx - 10, 31, 6, 22, 0.5); P(vx + 3, 33, 1, 4, paper); P(vx + 4, 37, 1, 4, paper); P(vx + 3, 41, 1, 3, paper); }
-        else for (let r = 0; r < 3; r++) for (let c = 0; c < 7; c++) { const x = 24 + c * 11, y = 20 + r * 13, done = S.pops.includes(r * 7 + c);
-          if (done) { P(x + 1, y + 4, 7, 1); P(x + 2, y + 3, 1, 1); P(x + 6, y + 5, 1, 1); } else { disk(x + 4, y + 4, 4.4, ink); disk(x + 4, y + 4, 3.4, paper); P(x + 2, y + 2, 1, 1); } }
+        const cx = 60, cy = 26; drawItem(it[2], cx, cy);
+        T(it[0], cx, 50, ink, 'center'); T(it[1], cx, 59, ink, 'center');
       }
     } else if (id === 'mags') {
       const mx = 60, my = 4, pw = 52, ph = 64;
@@ -132,20 +147,20 @@ export function makeCloseup({ ink, paper, upper = false }) {
         if (ph2 === 3) { P(cx - 8, hy - 3, 16, 3); P(cx - 1, hy - 3, 2, 1, paper); } }
       g.restore();
       for (let k = 0; k < PHOTOS.length; k++) (k === S.photo ? P : F)(px + pw / 2 - 7 + k * 4, py + ph - 9, 2, 2);
-    } else if (id === 'mug') {
-      const d = G.drinking || 0, up = d < 0.6 ? d / 0.6 : d < 1.5 ? 1 : Math.max(0, 1 - (d - 1.5) / 0.6), cy = 38 - up * 50, cx = 36;
-      P(cx + 22, cy - 5, 16, 10); P(cx + 24, cy - 3, 12, 6, paper);                                                             // asa
-      disk(cx, cy, 25, ink); disk(cx, cy, 23, paper); disk(cx, cy, 20, ink, 1);                                                 // taza
-      if (G.sips >= 2) { disk(cx, cy, 18, ink); P(cx - 8, cy - 9, 5, 2, paper); }
-      else if (G.sips === 1) { disk(cx, cy, 18, ink); for (let y = -18; y < 18; y++) for (let x = -18; x < 18; x++) if (Math.hypot(x, y) < 12 && ((x + y) & 3) === 0) P(cx + x, cy + y, 1, 1, paper); }
+    } else if (id === 'mug') {                                                                                         // hacia ti: baja y se acerca
+      const d = G.drinking || 0, up = d < 0.6 ? d / 0.6 : d < 1.5 ? 1 : Math.max(0, 1 - (d - 1.5) / 0.6), z = 1 + up * 0.6, cx = 56, cy = 34 + up * 44;
+      P(cx + 22 * z, cy - 5 * z, 16 * z, 10 * z); P(cx + 24 * z, cy - 3 * z, 12 * z, 6 * z, paper);                         // asa
+      disk(cx, cy, 25 * z, ink); disk(cx, cy, 23 * z, paper); disk(cx, cy, 20 * z, ink, 1);                                 // taza
+      if (G.sips >= 2) { disk(cx, cy, 18 * z, ink); P(cx - 8 * z, cy - 9 * z, 5, 2, paper); }
+      else if (G.sips === 1) { disk(cx, cy, 18 * z, ink); for (let y = -18; y < 18; y++) for (let x = -18; x < 18; x++) if (Math.hypot(x, y) < 12 && ((x + y) & 3) === 0) P(cx + x * z, cy + y * z, 1, 1, paper); }
       else { for (let a = 0; a < 40; a++) { const r = 15 + (a % 3), an = a / 40 * Math.PI * 2; if (a % 4) P(cx + Math.cos(an) * r, cy + Math.sin(an) * r, 1, 1); } }
       const temp = 1 - Math.min(1, (G.T - G.startT) / MEETING); if (G.sips > 0 && temp > 0.2 && !d) for (let k = 0; k < 3; k++) { const p = (t * 0.4 + k / 3) % 1; P(cx - 6 + k * 6 + Math.sin(t * 2 + k) * 2, cy - 30 - p * 10, 1, 3); }
     }
     g.restore();
 
     // back to the desk: one square button
-    const [bx, by, bw, bh] = backRect; g.fillStyle = paper; g.fillRect(bx, by, bw, bh); g.fillStyle = ink; g.fillRect(bx + 1, by + 1, bw - 2, bh - 2);
-    text(g, '«', bx + Math.round(bw / 2), by + Math.round((bh - 7) / 2), paper, 'center');
+    const [bx, by, bw, bh] = backRect; g.fillStyle = ink; g.fillRect(bx, by, bw, bh); g.fillStyle = paper; g.fillRect(bx + 1, by + 1, bw - 2, bh - 2);
+    text(g, '«', bx + Math.round(bw / 2), by + Math.round((bh - 7) / 2), ink, 'center');
   }
   return { tap, draw, state: S, fresh };
 }

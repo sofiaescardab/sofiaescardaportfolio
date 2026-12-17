@@ -188,7 +188,7 @@ export function reset() {
 /* ---------- flow ---------- */
 let R = null; const API = {};
 export function goWelcome() { reset(); G.phase = 'welcome'; G.phaseT = 0; cards('welcome'); }
-export function goLobby() { reset(); G.phase = 'lobby'; G.phaseT = 0; G.lobbyAdmitted = false; G.admitAt = rnd(3.2, 4.4); cards(null); }
+export function goLobby() { reset(); G.phase = 'lobby'; G.phaseT = 0; G.lobbyAdmitted = false; G.ready = false; G.admitAt = rnd(1.6, 2.4); cards(null); }
 function enterCall() {
   G.phase = 'call'; G.phaseT = 0; G.callT = 0; setLine(true); SFX.join();
   [5, 0, 3, 1, 2, 4].forEach((i, k) => after(0.08 + k * 0.17, () => { G.joined[i] = true; }));
@@ -420,6 +420,7 @@ function input() {
   botC.addEventListener('pointerdown', e => {
     e.preventDefault(); audio(); const [x, y] = toLogical(e, botC, R.bot); G.pointer.x = x; G.pointer.y = y; G.pointer.last = performance.now(); G.pointer.down = true;
     if ((G.phase === 'call' || G.phase === 'ending') && inRect(x, y, R.micRect)) { setMic(!G.mic); return; }
+    if (G.phase === 'lobby' && !G.ready) { G.ready = true; SFX.ui(); return; }
     if (G.live) { if (G.held) useOpen(x, y); else { G.hover = R.hit(x, y); pick(); } }
   });
   ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => botC.addEventListener(ev, () => { G.pointer.down = false; }));
@@ -430,14 +431,14 @@ function input() {
   });
   document.addEventListener('pointerdown', () => stylus.classList.add('down')); document.addEventListener('pointerup', () => stylus.classList.remove('down'));
   $('joinBtn').addEventListener('click', () => { audio(); SFX.ui(); goLobby(); });
-  document.addEventListener('keydown', e => { if (e.key === 'Enter' && (G.phase === 'welcome' || G.phase === 'end')) { audio(); goLobby(); } if ((e.key === 'm' || e.key === 'M') && G.live) { audio(); setMic(!G.mic); } if ((e.key === 'Escape' || e.key === 'Backspace') && G.live) closeObject(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Enter' && (G.phase === 'welcome' || G.phase === 'end')) { audio(); goLobby(); } else if (e.key === 'Enter' && G.phase === 'lobby') G.ready = true; if ((e.key === 'm' || e.key === 'M') && G.live) { audio(); setMic(!G.mic); } if ((e.key === 'Escape' || e.key === 'Backspace') && G.live) closeObject(); });
 }
 
 /* ========================= LOOP ========================= */
 function frame(dt) {
   G.T += dt; G.phaseT += dt;
   for (let i = G.sched.length - 1; i >= 0; i--) if (G.sched[i].at <= G.T) { const f = G.sched[i].fn; G.sched.splice(i, 1); f(); }
-  if (G.phase === 'lobby') { if (G.phaseT > G.admitAt && !G.lobbyAdmitted) { G.lobbyAdmitted = true; SFX.admit(); } if (G.phaseT > G.admitAt + 1.4) { G.phase = 'connect'; G.phaseT = 0; } }
+  if (G.phase === 'lobby') { if (!G.ready) G.phaseT = 0; if (G.phaseT > G.admitAt && !G.lobbyAdmitted) { G.lobbyAdmitted = true; SFX.admit(); } if (G.phaseT > G.admitAt + 1.4) { G.phase = 'connect'; G.phaseT = 0; } }
   else if (G.phase === 'connect') { if (G.phaseT > 1.1) enterCall(); }
   else if (G.phase === 'call') { G.callT += dt; if (!G.live && G.callT > 4.5) goLive(); }
   if (G.phase === 'call' || G.phase === 'ending') G.callT = G.phase === 'call' ? G.callT : G.callT + dt;
@@ -455,7 +456,7 @@ export async function boot(renderer) {
   await document.fonts.load('40px Coolvetica').catch(() => {});
   await R.init(API);
   goWelcome(); $('joinBtn').classList.remove('wait'); loop();
-  window._dbg = { G, step: (n = 1, dt = 1 / 60) => { for (let i = 0; i < n; i++) frame(dt); }, goLobby, strike, startWin, get state() { return { phase: G.phase, live: G.live, sleepV: G.sleep, susp: G.susp, strikes: G.strikes, T: G.T, startT: G.startT, endKind: G.end && G.end.kind, ask: G.ask && G.ask.q, watch: G.watch, askNext: G.askNext, cap: curLine()[1], noteTx: G.note ? G.note.text : '' }; }, setMic: v => setMic(v), set: (k, v) => { G[k] = v; }, use: id => { if (!G.live) return; G.hover = id; pick(); }, drop: () => closeObject(), act: () => { if (!G.held) return; const r = R.openRect; useOpen(r[0] + r[2] * (0.35 + Math.random() * 0.4), r[1] + r[3] * (0.3 + Math.random() * 0.4)); } };
+  window._dbg = { G, step: (n = 1, dt = 1 / 60) => { for (let i = 0; i < n; i++) frame(dt); }, goLobby, strike, startWin, get state() { return { phase: G.phase, live: G.live, sleepV: G.sleep, susp: G.susp, strikes: G.strikes, T: G.T, startT: G.startT, endKind: G.end && G.end.kind, ask: G.ask && G.ask.q, watch: G.watch, askNext: G.askNext, cap: curLine()[1], noteTx: G.note ? G.note.text : '' }; }, setMic: v => setMic(v), set: (k, v) => { G[k] = v; }, use: id => { if (!G.live) return; G.hover = id; pick(); }, drop: () => closeObject(), ready: () => { G.ready = true; }, act: () => { if (!G.held) return; const r = R.openRect; useOpen(r[0] + r[2] * (0.35 + Math.random() * 0.4), r[1] + r[3] * (0.3 + Math.random() * 0.4)); } };
 }
 
 /* ========================= PIXEL HELPERS shared by the pixel renderers ========================= */
