@@ -30,7 +30,7 @@
     intro: $('#intro'), introVideo: $('#intro-video'),
     stage: $('#stage'), ds: $('#ds'), top: $('#top'), bottom: $('#bottom'), shell: $('#ds .shell'), hw: $('#hw'),
     library: $('#library'), caseRot: $('#case-rot'), caseEl: $('#case'), slots: $('#slots'), libLabel: $('#lib-label'),
-    viewer: $('#viewer'), vBody: $('#viewer-body'), vCount: $('#viewer-count'), vTools: $('#viewer-tools'), vClose: $('#viewer-close'),
+    viewer: $('#viewer'), vBody: $('#viewer-body'), vCount: $('#viewer-count'), vTools: $('#viewer-tools'), back: $('#tb-back'),
     quick: $('#quick'), quickList: $('#quick-list'),
     game: $('#game'), sound: $('#sound'), toast: $('#toast'), lang: $('#lang')
   };
@@ -52,7 +52,7 @@
       info: 'Info', more: 'Más', sound: 'Sonido', play: 'Reproducir vídeo',
       videos: 'Vídeos', videoSoon: 'Vídeo disponible próximamente', imgError: 'Imagen no disponible',
       offline: 'Sin conexión: algunas imágenes o vídeos pueden no cargar',
-      writeMe: 'Escríbeme', copyEmail: 'Copiar email', copied: '¡Email copiado!', call: 'Llamar',
+      writeMe: 'Escríbeme', voicePlay: 'Escuchar la presentación', voicePause: 'Pausar la voz', newTab: 'se abre en otra pestaña', call: 'Llamar',
       name: 'Nombre', color: 'Color', message: 'Mensaje', role: 'Puesto',
       rotate: 'ASÍ NO SE COGE LA DS', continuePortrait: 'Seguir en vertical',
       skipAnim: 'Pulsa para saltar', notFound: 'Este cartucho no existe', goHome: 'Volver al inicio',
@@ -67,7 +67,7 @@
       info: 'Info', more: 'More', sound: 'Sound', play: 'Play video',
       videos: 'Videos', videoSoon: 'Video coming soon', imgError: 'Image not available',
       offline: 'You’re offline: some images or videos may not load',
-      writeMe: 'Email me', copyEmail: 'Copy email', copied: 'Email copied!', call: 'Call',
+      writeMe: 'Email me', voicePlay: 'Listen to the introduction', voicePause: 'Pause the voice', newTab: 'opens in a new tab', call: 'Call',
       name: 'Name', color: 'Colour', message: 'Message', role: 'Role',
       rotate: 'THAT’S NOT HOW YOU HOLD A DS', continuePortrait: 'Continue in portrait',
       skipAnim: 'Click or tap to skip', notFound: 'This cartridge doesn’t exist', goHome: 'Back to home',
@@ -79,6 +79,8 @@
   const t = k => UI[lang][k] ?? UI.es[k] ?? k;
   const tx = v => (v && typeof v === 'object' && !Array.isArray(v)) ? (v[lang] ?? v.es ?? '') : (v ?? '');
   const title = p => (lang === 'en' && p.title_en) ? p.title_en : p.title;
+  // «Art direction» se escribe siempre así, sin pasar a mayúsculas
+  const titleHtml = p => p.media && p.media.type === 'gallery' ? `<span class="tal-cual">${esc(title(p))}</span>` : esc(title(p));
   const agency = p => (lang === 'en' && p.agency_en) ? p.agency_en : p.agency;
 
   function paintChrome() {
@@ -217,7 +219,7 @@
   }
   el.sound.addEventListener('click', () => {
     soundOn = !soundOn; localStorage.setItem('sound', soundOn ? 'on' : 'off'); paintSound(); sfx('accept');
-    if (!soundOn) startup.pause();
+    if (!soundOn) { startup.pause(); voz.pause(); }
   });
 
   /* ---------------------------------------------------------------
@@ -226,7 +228,7 @@
      --------------------------------------------------------------- */
   const SHELL = {
     land: {
-      src: '/assets/img/ds.webp',
+      src: '/assets/img/ds.webp?v=6acbc55e',
       dpad: { x: 15.8, y: 64.8, w: 10.4, h: 10.6 },
       btn: { x: [82.7, 58.0], y: [77.8, 62.8], a: [87.0, 62.8], b: [82.7, 67.9] }, btnSize: [4.4, 4.5],
       start: [76.5, 79.5], select: [76.5, 84.8], smallSize: [2.9, 3.0],
@@ -271,7 +273,8 @@
   function applyShell() {
     const mobile = isMobile();
     const r = state.route.name;
-    const vertical = mobile || r === 'idea' || r === 'game';
+    // ordenador y tableta: siempre la misma foto, en el mismo sitio y al mismo tamaño en todas las secciones
+    const vertical = mobile;
     const kind = vertical ? 'vert' : 'land';
     el.ds.classList.toggle('v', vertical);
     el.ds.classList.toggle('crop', mobile && vertical);
@@ -279,7 +282,7 @@
     // así sus lados los corta el borde de la ventana y nunca se ve el recorte con blanco al lado
     const full = mobile && vertical && innerWidth > 560;
     el.ds.classList.toggle('crop-full', full);
-    document.body.classList.toggle('v-mode', vertical || (mobile && r === 'ideas'));
+    document.body.classList.toggle('v-mode', mobile);
     document.body.classList.toggle('m-mode', mobile);
     const src = (mobile && vertical && !full) ? '/assets/img/ds-v-m.webp?v=2' : SHELL[kind].src;
     if (!el.shell.getAttribute('src') || !el.shell.src.endsWith(src)) el.shell.src = src;
@@ -318,28 +321,22 @@
     if (/^\/jugar\/?$/.test(path) && GAME) return { name: 'game', id: GAME.id };
     return { name: 'notfound' };
   }
-  let leaving = false;
   // BACK = volver a la página anterior donde estabas (si llegaste desde fuera, va a su sitio lógico)
   const depth = () => (history.state && history.state.d) || 0;
   if (!history.state || typeof history.state.d !== 'number') history.replaceState({ d: 0 }, '', location.pathname + location.search);
   function pushRoute(path) { history.pushState({ d: depth() + 1 }, '', path); }
+  let slide = null, slideOk = false;           // paso entre la DS y el estuche; slideOk: solo al pulsar en la web (no al cargar ni con el gesto de volver del navegador)
   function goBack(fallback) {
     if (state.busy) { cancelInsert(); }
-    if (depth() > 0) { sfx('back'); history.back(); }
+    if (depth() > 0) { sfx('back'); slideOk = true; history.back(); }
     else go(fallback, { sound: 'back', replace: true });
   }
   function go(path, opts = {}) {
     const url = new URL(path, location.origin);
     if (url.pathname === location.pathname && !opts.force) { if (state.route.name !== 'ideas') render(); return; }
-    // salir del estuche abierto hacia otra sección: primero se cierra, como al abrirlo pero al revés
-    if (state.route.name === 'ideas' && !/^\/(idea|jugar)\//.test(url.pathname) && el.caseEl.classList.contains('opened') && !reduced()) {
-      if (leaving) return; leaving = true;
-      if (!opts.silent) sfx(opts.sound || 'accept');
-      closeCase().then(() => { leaving = false; go(path, { ...opts, silent: true }); });
-      return;
-    }
     if (opts.replace) history.replaceState({ d: depth() }, '', url.pathname); else pushRoute(url.pathname);
     if (!opts.silent) sfx(opts.sound || 'accept');
+    slideOk = true;
     render();
   }
   // Enlaces antiguos con almohadilla (#/idea/revolut) → dirección real
@@ -355,7 +352,7 @@
     const href = a.getAttribute('href');
     if (!href.startsWith('/') || href.startsWith('//')) return;
     e.preventDefault();
-    if (a.hasAttribute('data-back')) { goBack(href); return; }
+    if (a.hasAttribute('data-back')) { if (el.viewer.open) viewerBack(); else goBack(href); return; }
     if (state.busy) {
       if (a.closest('.topbar')) { cancelInsert(); el.ds.style.opacity = ''; go(href, { force: true }); return; }
       skipInsert(); return;
@@ -364,40 +361,60 @@
   });
   addEventListener('popstate', () => {
     if (state.busy) cancelInsert();
-    const r = parse(location.pathname);
-    if (state.route.name === 'ideas' && r.name !== 'idea' && r.name !== 'game' && el.caseEl.classList.contains('opened') && !reduced()) {
-      closeCase().then(render); return;
-    }
     render();
   });
 
   /* Premios: tus pegatinas, recortadas de tus diseños y pegadas en la tapa de la DS en el mismo sitio.
      Solo en la DS vertical completa (ordenador); en el móvil la DS va recortada y no hay sitio a los lados. */
-  const STICKERS = {"education-pays": [{"src": "/assets/img/premios/education-pays-1.webp", "l": 17.969, "t": 11.546, "w": 8.281, "h": 7.314}], "darin": [{"src": "/assets/img/premios/darin-1.webp", "l": 8.49, "t": 3.634, "w": 13.073, "h": 13.293}, {"src": "/assets/img/premios/darin-2.webp", "l": 73.906, "t": 10.488, "w": 14.479, "h": 24.333}, {"src": "/assets/img/premios/darin-3.webp", "l": 11.302, "t": 17.755, "w": 12.917, "h": 10.994}, {"src": "/assets/img/premios/darin-4.webp", "l": 8.125, "t": 30.865, "w": 11.094, "h": 9.614}], "disney-belleza": [{"src": "/assets/img/premios/disney-belleza-1.webp", "l": 71.354, "t": 24.425, "w": 12.917, "h": 11.454}]};
+  const STICKERS = {"education-pays": [{"src": "/assets/img/premios/education-pays-1.webp?v=79b8b4ff", "l": 17.969, "t": 11.546, "w": 8.281, "h": 7.314}], "darin": [{"src": "/assets/img/premios/darin-1.webp?v=0b3694a6", "l": 8.49, "t": 3.634, "w": 13.073, "h": 13.293}, {"src": "/assets/img/premios/darin-2.webp?v=d81d5269", "l": 73.906, "t": 10.488, "w": 14.479, "h": 24.333}, {"src": "/assets/img/premios/darin-3.webp?v=1e07c75f", "l": 11.302, "t": 17.755, "w": 12.917, "h": 10.994}, {"src": "/assets/img/premios/darin-4.webp?v=363f1245", "l": 8.125, "t": 30.865, "w": 11.094, "h": 9.614}], "disney-belleza": [{"src": "/assets/img/premios/disney-belleza-1.webp?v=9f4cf942", "l": 71.354, "t": 24.425, "w": 12.917, "h": 11.454}]};
+  /* En el móvil, versión reducida: solo el logotipo de cada festival, pegado en la tapa, bajo la pantalla de arriba.
+     En las secciones generales van los cuatro; en cada idea, solo los festivales que ha ganado esa idea. */
+  const STICKERS_M = {
+    ojo:  { src: '/assets/img/premios/movil-ojo.webp?v=22dbf1de',  l: 1.9,  t: 35.95, w: 10.6, r: -9 },
+    sol:  { src: '/assets/img/premios/movil-sol.webp?v=7c797013',  l: 12.1, t: 37.75, w: 8.7,  r: 7 },
+    adsm: { src: '/assets/img/premios/movil-adsm.webp?v=f20f5fd7', l: 76.3, t: 38.05, w: 8.5,  r: -6 },
+    fiap: { src: '/assets/img/premios/movil-fiap.webp?v=823a3bac', l: 83.7, t: 37.55, w: 13.6, r: 5 }
+  };
+  const FEST_M = { 'El Ojo de Iberoamérica': 'ojo', 'El Sol': 'sol', 'AD Social Media Awards': 'adsm', 'FIAP': 'fiap' };
+  function stickersMobile(r) {
+    if (r.name !== 'idea') return Object.values(STICKERS_M);
+    const won = new Set(((P.find(p => p.id === r.id) || {}).awards || []).map(a => FEST_M[a.festival]));
+    (STICKERS[r.id] ? ['ojo'] : []).forEach(k => won.add(k));            // las que ya llevan tu pegatina de El Ojo en ordenador
+    return Object.keys(STICKERS_M).filter(k => won.has(k)).map(k => STICKERS_M[k]);
+  }
   function paintStickers() {
     const r = state.route;
-    const list = r.name === 'idea' && el.ds.classList.contains('v') && !el.ds.classList.contains('crop') ? STICKERS[r.id] : null;
+    const crop = el.ds.classList.contains('crop');
+    const list = el.ds.hidden ? null : crop ? stickersMobile(r) : r.name === 'idea' ? STICKERS[r.id] : null;
     let layer = $('.stickers', el.ds);
-    if (!list) { if (layer) layer.remove(); return; }
-    if (layer && layer.dataset.id === r.id) return;
+    if (!list || !list.length) { if (layer) layer.remove(); return; }
+    const key = (crop ? 'm:' : 'd:') + (crop ? list.map(k => k.src).join() : r.id);   // si son las mismas, no se vuelven a pegar
+    if (layer && layer.dataset.id === key) return;
     if (layer) layer.remove();
-    layer = document.createElement('div'); layer.className = 'stickers'; layer.dataset.id = r.id; layer.setAttribute('aria-hidden', 'true');
-    layer.innerHTML = list.map((k, i) => `<img src="${k.src}" alt="" draggable="false" decoding="async" style="left:${k.l}%;top:${k.t}%;width:${k.w}%;height:${k.h}%;--d:${i * 60}ms">`).join('');
+    layer = document.createElement('div'); layer.className = 'stickers' + (crop ? ' mini' : ''); layer.dataset.id = key; layer.setAttribute('aria-hidden', 'true');
+    layer.innerHTML = list.map((k, i) => `<img src="${k.src}" alt="" draggable="false" decoding="async" style="left:${k.l}%;top:${k.t}%;width:${k.w}%;${k.h ? `height:${k.h}%;` : `--r:${k.r}deg;`}--d:${i * 60}ms">`).join('');
     el.shell.after(layer);
   }
   function render() {
     state.rendered = true;
     const r = parse(location.pathname);
     const prev = state.route;
+    const cut = !!slide; endSlide();            // si se interrumpe un deslizamiento, se pasa directamente
+    // entre la consola y el estuche, en los dos sentidos: se deslizan los dos juntos
+    const can = slideOk && !cut && prev && !reduced();
+    const from = can && r.name === 'ideas' && prev.name !== 'ideas' && !el.ds.hidden ? el.ds.getBoundingClientRect() : null;
+    const back = can && r.name !== 'ideas' && prev.name === 'ideas' && !el.library.hidden ? el.library.getBoundingClientRect() : null;
+    slideOk = false;
     state.route = r;
     if (el.quick.open) el.quick.close();
     if (el.viewer.open) closeViewer(true);
     if (r.name !== 'game') closeGame();
+    voz.stop();                                  // al salir de «Sobre mí» o cambiar de idioma, la voz se corta
     if (r.name !== 'idea' && r.name !== 'user') mFicha(null);
     // móvil: cada sección nueva empieza arriba (no hereda el scroll de la ficha anterior)
     if (prev && (prev.name !== r.name || prev.id !== r.id) && document.body.classList.contains('v-mode') && !finePointer()) scrollTo(0, 0);
     switch (r.name) {
-      case 'ideas': viewIdeas(prev); break;
+      case 'ideas': viewIdeas(prev, from); break;
       case 'idea': viewProject(r.id); break;
       case 'user': viewUser(); break;
       case 'chat': viewChat(); break;
@@ -405,8 +422,11 @@
       case 'notfound': viewNotFound(); break;
       default: viewHome();
     }
-    paintStickers();
+    if (back && !el.ds.hidden) slideSwap(false, back);
+    if (!slide || back) paintStickers();               // mientras la DS sale, conserva sus pegatinas
     setTitle();
+    // Back vive en el menú de arriba: en Inicio no hay adónde volver y se oculta sin mover nada
+    el.back.classList.toggle('off', r.name === 'home'); el.back.setAttribute('href', r.name === 'idea' || r.name === 'game' ? '/ideas/' : '/');
     // marca en la barra superior la sección en la que estás
     $$('[data-tb]').forEach(n => n.toggleAttribute('aria-current', n.dataset.tb === r.name || (n.dataset.tb === 'ideas' && r.name === 'idea')));
   }
@@ -420,10 +440,23 @@
   }
   function rerenderTexts() {
     const r = state.route;
-    if (r.name === 'idea') viewProject(r.id, { keepTop: true });      // el vídeo sigue sonando
+    if (el.viewer.open) {                                               // cambio de idioma con el visor abierto
+      if (V.mode === 'grid') { V.gridScroll = el.vBody.scrollTop; showGrid(); }
+      else if (V.mode === 'video') closeViewer(true);
+      else { const f = $('[data-vt="fit"]', el.vTools), h = $('.zoom-hint', el.vBody); if (f) f.textContent = t('fit'); if (h) h.textContent = t('zoomHint'); }
+    }
+    if (r.name === 'idea') {
+      const p = P.find(x => x.id === r.id);
+      if (p && mediaByLang(p)) {                                        // el vídeo tiene versión en cada idioma: se cambia, y si estaba sonando sigue la otra
+        const box = $('.media-box', el.top), on = !!(box && $('video, iframe', box));
+        $$('video', el.top).forEach(v => { v.pause(); v.removeAttribute('src'); v.load(); });
+        viewProject(r.id); if (on) startVideo(p, false, true);
+      } else viewProject(r.id, { keepTop: true });                      // el vídeo sigue sonando
+    }
     else if (r.name === 'ideas') paintLibLabel(!!$('.slot.sel', el.slots));
     else if (r.name === 'home') {
-      MENU.forEach((b, i) => { const l = $(`[data-face="${i}"] .btn-label`, el.bottom); if (l) l.textContent = t(b.key); });
+      $$('.hot.px-btn', el.bottom).forEach(h => { h.dataset.label = t(MENU[+h.dataset.menu].key); h.setAttribute('aria-label', h.dataset.label); });
+      PXM.paint(true);
       $$('[data-car]', el.top).forEach(b => b.setAttribute('aria-label', t(+b.dataset.car < 0 ? 'prev' : 'next')));
     }
     else render();
@@ -439,13 +472,12 @@
   /* ---------------------------------------------------------------
      6. Inicio: carrusel de cartuchos + menú
      --------------------------------------------------------------- */
-  // Rectángulos de tus botones en la pantalla del menú (% de 409×306); lx = centro del texto
+  // Botones del menú; cell = columna, fila y ancho en casillas de la cuadrícula · raya = fondo rayado, como en el diseño
   const MENU = [
-    { key: 'ideas', href: '/ideas/', l: 12.96, t: 11.76, w: 74.57, h: 23.53, lx: 56.5 },
-    { key: 'chat', href: '/chat/', l: 12.96, t: 37.25, w: 36.67, h: 23.53, lx: 31.1 },
-    { key: 'user', href: '/usuario/', l: 51.10, t: 37.25, w: 36.43, h: 23.53, lx: 68.6 },
-    // provisional: «Minijuego» en lugar de «Versión Game Boy»; su destino se decide en content.json → minijuego.url
-    { key: 'mini', l: 12.96, t: 62.09, w: 74.57, h: 23.53, lx: 58.7 }
+    { key: 'ideas', href: '/ideas/', cell: '0,0,4', raya: true },
+    { key: 'chat', href: '/chat/', cell: '0,1,2' },
+    { key: 'user', href: '/usuario/', cell: '2,1,2' },
+    { key: 'mini', cell: '0,2,4' }                       // su destino: la web se convierte en el juego (sección 15b)
   ];
   const ROWS = [[0], [1, 2], [3]];
   const carts = () => P.filter(p => !p.hidden).concat(GAME ? [{ id: GAME.id, title: GAME.title, client: t('game'), cart: `/assets/cart/${GAME.id}.webp`, game: true, slot: GAME.slot }] : []);
@@ -456,9 +488,224 @@
     return `<span class="cart3d" style="--img:url('${item.cart}')"><span class="spin${spin ? ' spinning' : ''}">
       ${slices}
       <img class="face front" src="${item.cart}" alt="" decoding="async" draggable="false">
-      <img class="face back" src="/assets/cart/_back.webp" alt="" decoding="async" draggable="false">
-    </span><span class="cart-shadow"></span></span>`;
+      <img class="face back" src="/assets/cart/_back.webp?v=fc864844" alt="" decoding="async" draggable="false">
+      <i class="cart-shadow"></i>
+    </span></span>`;
   }
+
+  /* ---------------------------------------------------------------
+     5b. Menú de la DS dibujado píxel a píxel (Inicio y Contacto)
+     No hay imagen de fondo: se dibuja a la medida exacta de cada pantalla. Todo —rayado, cuadrícula, bordes, tramados,
+     iconos, selector y letra— usa el mismo «píxel de DS» (u), que siempre ocupa un número entero de píxeles reales.
+     --------------------------------------------------------------- */
+  const PXM = (() => {
+    const INK = '#0c0c0c', FRAME = '#7b7b7b', TONES = ['#ffffff', '#f0f0f0', '#e1e1e1', '#d2d2d2', '#c3c3c3'];
+    const lerp = (a, b, k) => `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * k)).join(',')})`;
+    const pen = (cv, cols, rows, t) => {
+      cv.width = cols * t; cv.height = rows * t;
+      const x = cv.getContext('2d');
+      return (i, j, w, h, c) => { x.fillStyle = c; x.fillRect(i * t, j * t, w * t, h * t); };
+    };
+    const box = (R, x, y, w, h, c) => { R(x, y, w, 1, c); R(x, y + h - 1, w, 1, c); R(x, y, 1, h, c); R(x + w - 1, y, 1, h, c); };
+    // figura con contorno cerrado de un píxel
+    const shape = (R, x, y, w, h, inside, fill, edge) => {
+      const on = (i, j) => i >= 0 && j >= 0 && i < w && j < h && inside(i, j);
+      for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (on(i, j)) {
+        const e = edge && !(on(i - 1, j) && on(i + 1, j) && on(i, j - 1) && on(i, j + 1));
+        R(x + i, y + j, 1, 1, e ? edge : fill(i, j));
+      }
+    };
+    const round = (w, h, r) => (i, j) => { const a = Math.min(i, w - 1 - i), b = Math.min(j, h - 1 - j); return !(a < r && b < r && (r - a - .5) ** 2 + (r - b - .5) ** 2 > r * r); };
+    const disc = d => (i, j) => (i - (d - 1) / 2) ** 2 + (j - (d - 1) / 2) ** 2 <= (d / 2) ** 2 - .1;
+    // degradado de la DS: bandas lisas unidas por una franja en damero
+    const dither = (R, x, y, w, h) => {
+      for (let j = 0; j < h; j++) {
+        const v = j / Math.max(1, h - 1) * (TONES.length - 1), k = Math.min(TONES.length - 2, Math.floor(v)), f = v - k;
+        R(x, y + j, w, 1, TONES[f > .68 ? k + 1 : k]);
+        if (f > .32 && f <= .68) for (let i = j % 2; i < w; i += 2) R(x + i, y + j, 1, 1, TONES[k + 1]);
+      }
+    };
+    const ICON = {
+      ideas(R, cx, cy, P) {
+        const n = Math.round(P * .39), h = Math.round(n * .78), x = cx - (n >> 1), y = cy - (h >> 1), t1 = Math.round(n * .36), t2 = Math.max(2, Math.round(n * .11)), bw = Math.round(n * .84), jt = Math.round(n * .26), sk = Math.round(n * .15), hh = h - 1 - jt;
+        shape(R, x, y, n, h, (i, j) => (i <= t1 || j >= t2) && i <= bw, (i, j) => (j === 1 && i < t1) || (j === t2 + 1 && i >= t1) ? '#ffd257' : '#f0a02c', '#4a3212');
+        const L = j => Math.round(sk * (1 - j / hh)), T = j => n - 1 - Math.round(sk * j / hh);
+        shape(R, x, y + jt, n, h - jt, (i, j) => i >= L(j) && i <= T(j), (i, j) => j === 1 ? '#fff1b4' : j === hh - 1 || i >= T(j) - 1 ? '#f2b63c' : '#ffdc69', '#3a270e');
+      },
+      mini(R, cx, cy, P) {
+        const b = Math.max(4, Math.round(P * .092)), q = Math.max(3, Math.round(b * .74)), k = b / 7, z = v => Math.round(v * k), W = 4 * b + 1, H = 3 * q + 1 + z(17), x = cx - (W >> 1), y = cy - (H >> 1), K = '#2b261e';
+        const brick = (c, r, a, hi) => { R(x + c * b, y + r * q, b + 1, q + 1, K); R(x + c * b + 1, y + r * q + 1, b - 1, q - 1, a); R(x + c * b + 1, y + r * q + 1, b - 1, 1, hi); };
+        for (let c = 0; c < 4; c++) brick(c, 0, '#f09f27', '#ffd257');
+        [0, 1, 3].forEach(c => brick(c, 1, '#ffd966', '#fff1b4')); brick(0, 2, '#86933a', '#aebb58');
+        const m = Math.max(3, z(4)), bit = (i, j) => { R(x + i, y + j, m, m, K); R(x + i + 1, y + j + 1, m - 2, m - 2, '#ffd257'); };
+        bit(z(16), 2 * q + 2); bit(z(16) + m + 1, 2 * q + 2 + Math.max(1, z(2)));
+        const d = Math.max(5, z(7)) | 1, by = 3 * q + 2, pw = 2 * b + (b >> 1) + 1, ph = Math.max(4, z(5));
+        shape(R, x + (W >> 1) - (d >> 1), y + by, d, d, disc(d), (i, j) => i + j < d * .7 ? '#aebb58' : '#86933a', K);
+        R(x + z(24), y + by + 1, Math.max(1, z(2)), Math.max(1, z(2)), '#f09f27');
+        const px = x + ((W - pw) >> 1), py = y + H - ph; R(px, py, pw, ph, K); R(px + 1, py + 1, pw - 2, ph - 2, '#b4b4b4'); R(px + 1, py + 1, pw - 2, 1, '#dcdcdc');
+      },
+      linkedin(R, cx, cy, P) {
+        const n = Math.round(P * .35) | 1, x = cx - (n >> 1), y = cy - (n >> 1), a = Math.max(2, Math.round(n / 9)), W = '#ffffff';
+        shape(R, x, y, n, n, round(n, n, 2), (i, j) => j === 1 ? '#5c98d0' : '#2a6eb0', '#1b2f45');
+        const w = (a * 5 + 1 + Math.max(1, a - 1)) | 1, x0 = x + ((n - w) >> 1), hs = Math.round(n * .36), hT = hs + a + 1, y0 = y + ((n - hT + 1) >> 1), nx = x0 + a + Math.max(1, a - 1), nw = w - (nx - x0);
+        R(x0, y0, a, a, W); R(x0, y0 + a + 1, a, hs, W);                                   // i
+        R(nx, y0 + a + 1, a, hs, W); R(nx + a, y0 + a + 1, nw - a - 1, a, W); R(nx + nw - a, y0 + a + 2, a, hs - 1, W);   // n
+      },
+      instagram(R, cx, cy, P) {
+        const n = Math.round(P * .35) | 1, x = cx - (n >> 1), y = cy - (n >> 1), a = Math.max(1, Math.round(n / 13.5)), W = '#ffffff';
+        const RAMP = ['#ffd966', '#fab03c', '#f0783c', '#de4664', '#b23a96', '#7846b4'];
+        const grad = (i, j) => { const v = ((n - 1 - j) * .75 + i * .35) / (n * 1.04) * 5.4; let k = Math.floor(v); if (v - k > .55 && (i + j) % 2) k++; return RAMP[Math.max(0, Math.min(5, k))]; };
+        shape(R, x, y, n, n, round(n, n, Math.round(n * .22)), grad, '#3a1f33');
+        const m = Math.round(n * .19), c = n - 2 * m, r = Math.max(2, Math.round(c * .24)), out = round(c, c, r), inn = round(c - 2 * a, c - 2 * a, Math.max(1, r - a));
+        shape(R, x + m, y + m, c, c, (i, j) => out(i, j) && !(i >= a && j >= a && i < c - a && j < c - a && inn(i - a, j - a)), () => W);
+        const d = (2 * Math.round(c * .21) + 1), o = (n - d) >> 1, D = disc(d), I = disc(d - 2 * a);
+        shape(R, x + o, y + o, d, d, (i, j) => D(i, j) && !(i >= a && j >= a && i < d - a && j < d - a && I(i - a, j - a)), () => W);
+        R(x + n - m - a - 1 - a, y + m + a + 1, a, a, W);
+      },
+      // los dos iconos pequeños apoyan justo en la línea inferior del botón: comparten borde, sin solaparse
+      chat(R, rx, by, P) {
+        const w = Math.round(P * .27) | 1, h = Math.round(P * .48), x = rx - w - 4, y = by - h + 1, K = '#242628', r = Math.max(3, Math.round(w * .24)), top = Math.max(4, Math.round(h * .17)), bot = Math.max(6, Math.round(h * .19));
+        shape(R, x - 1, y - 1, w + 2, h + 1, (i, j) => j > h - 2 ? true : round(w + 2, h * 2, r + 1)(i, j), () => '#ffffff');
+        shape(R, x, y, w, h, round(w, h, r), (i, j) => j === 1 ? '#b9bbbd' : '#8d9092', K);
+        R(x + 1, y + top - 1, w - 2, h - top - bot + 2, K); R(x + 2, y + top, w - 4, h - top - bot, '#ffffff'); R(x + 3, y + top + 1, w - 6, h - top - bot - 2, '#eceeef');
+        const sp = Math.max(3, Math.round(w * .34)) | 1; R(x + ((w - sp) >> 1), y + 2, sp, 1, K);
+        R(x + (w >> 1) - 1, y + h - bot + 2, 3, bot - 4, '#f4f5f6');
+        R(x - 1, by, w + 2, 1, INK);
+      },
+      user(R, rx, by, P) {
+        const w = Math.round(P * .34) | 1, h = Math.round(P * .41), x = rx - w - 2, y = by - h + 1, W = '#ffffff';
+        R(x - 1, y - 1, w + 2, h, W); R(x, y, w, h, INK); R(x + 1, y + 1, w - 2, h - 2, W); R(x + 2, y + 2, w - 4, h - 3, '#dadada');
+        const bw = (w - 6) | 1, bh = Math.round(h * .4), bx = x + ((w - bw) >> 1), byy = y + h - bh - 1, d = Math.min(h - bh - 5, Math.round(w * .42)) | 1, hx = x + ((w - d) >> 1), hy = byy - d - 1 + (byy - d - 1 > y + 2 ? 0 : 1);
+        shape(R, bx, byy, bw, bh + 1, round(bw, (bh + 1) * 2, Math.max(2, Math.round(bw * .24))), () => W, INK);
+        shape(R, hx, hy, d, d, disc(d), () => W, INK);
+        const arm = Math.max(2, Math.round(bw * .22)), al = Math.max(2, Math.round(bh * .45)); R(bx + arm, y + h - 1 - al, 1, al, INK); R(bx + bw - 1 - arm, y + h - 1 - al, 1, al, INK);
+      }
+    };
+    // cuadrícula en píxeles de DS: mismas proporciones del diseño; las casillas, pares, para que el rayado encaje siempre igual
+    function measure(scr, menu) {
+      const cs = getComputedStyle(scr), w = parseFloat(cs.width), h = parseFloat(cs.height), dpr = window.devicePixelRatio || 1;
+      if (!(w > 40 && h > 40)) return null;
+      const t = Math.max(1, Math.round(h * dpr * .073 / 16)), even = v => 2 * Math.round(v / 2);
+      const N = w * dpr / t, M = h * dpr / t, PX = even(N * .1901), PY = even(M * .2539);
+      const x0 = Math.round(N * .5037) - 2 * PX, y0 = menu ? Math.round(M * .4918 - PY * 1.5) : Math.round(M / 2) - PY;
+      return { t, dpr, W: Math.round(w * dpr), H: Math.round(h * dpr), cols: Math.ceil(N), rows: Math.ceil(M), PX, PY, x0, y0, P: Math.min(PX, PY), css: v => v * t / dpr, key: [t, dpr, N.toFixed(2), M.toFixed(2)].join() };
+    }
+    function grid(cv, g) {
+      const R = pen(cv, g.cols, g.rows, g.t), mod = (a, n) => ((a % n) + n) % n;
+      R(0, 0, g.cols, g.rows, '#ffffff');
+      for (let y = 0; y < g.rows; y++) if (mod(y - g.y0, 2) === 0) R(0, y, g.cols, 1, '#d8d8d8');
+      const xs = [], ys = [];
+      for (let x = 0; x < 5; x++) xs.push(g.x0 + x * g.PX);
+      for (let y = mod(g.y0, g.PY); y < g.rows; y += g.PY) ys.push(y);
+      xs.forEach(x => { R(x - 1, 0, 3, g.rows, '#ffffff'); R(x, 0, 1, g.rows, '#a6a6a6'); });
+      ys.forEach(y => { R(0, y - 1, g.cols, 3, '#ffffff'); });
+      xs.forEach(x => R(x, 0, 1, g.rows, '#a6a6a6'));
+      ys.forEach(y => { R(0, y, g.cols, 1, '#a6a6a6'); xs.forEach(x => R(x - 1, y - 1, 3, 3, '#979797')); });
+    }
+    function face(cv, g, kind, w, h, striped) {
+      const R = pen(cv, w, h, g.t), wide = w > 3 * g.PX;
+      R(0, 0, w, h, INK); R(1, 1, w - 2, h - 2, '#ffffff');
+      if (!wide) { dither(R, 2, 2, w - 4, h - 4); ICON[kind](R, w - 1, h - 1, g.P); return { c: w / 2 }; }
+      let b = Math.round(g.PY * .72); if ((h - 4 - b) % 2) b--;
+      const m = (h - 4 - b) / 2, sep = 2 + m + b + m;
+      dither(R, 2, 2, sep - 2, h - 4);
+      R(2 + m, 2 + m, b, b, '#fcfcfc');
+      for (let j = 0; j < b; j++) { const c = lerp([124, 152, 168], [72, 100, 120], j / (b - 1)); if (j === 0 || j === b - 1) R(2 + m, 2 + m + j, b, 1, c); else { R(2 + m, 2 + m + j, 1, 1, c); R(1 + m + b, 2 + m + j, 1, 1, c); } }
+      const fw = w - 2 - sep, fh = h - 4;
+      R(sep, 2, fw, fh, '#fcfcfc');
+      if (striped) for (let j = 3; j < h - 3; j++) R(sep + 1, j, fw - 2, 1, j % 2 ? '#ffffff' : '#dedede');
+      box(R, sep, 2, fw, fh, FRAME);
+      ICON[kind](R, 2 + m + (b >> 1), 2 + m + (b >> 1), g.P);
+      return { c: sep + fw / 2 };
+    }
+    // letra de la DS (16 píxeles por cuerpo): se lee el mapa de píxeles de la propia fuente y se dibuja sin suavizado
+    // un punto más grande (de 9 a 11 píxeles de alto) sin deformar: se alarga cada letra por sus tramos rectos y el trazo sigue siendo de un píxel
+    function grow(g) {
+      let px = g.px, adv = g.adv; if (!px.length) return { px, adv: adv + 1 };
+      const dup = (ax, a, b, mid) => {   // repite la fila (ax 1) o la columna (ax 0) que menos trazo a lo largo tenga entre a y b
+        const has = new Set(px.map(p => p.join())), cost = v => px.filter(p => p[ax] === v && has.has((ax ? [p[0] + 1, p[1]] : [p[0], p[1] + 1]).join())).length;
+        let best = null; for (let v = a; v <= b; v++) { const c = cost(v) * 10 + Math.abs(v - mid); if (best == null || c < best.c) best = { v, c }; }
+        if (best) px = px.flatMap(p => p[ax] < best.v ? [p] : p[ax] > best.v ? [ax ? [p[0], p[1] + 1] : [p[0] + 1, p[1]]] : [p, ax ? [p[0], p[1] + 1] : [p[0] + 1, p[1]]]);
+      };
+      dup(1, -5, -2, -3); px = px.map(([i, j]) => [i, j - 1]);                 // cuerpo de la letra (lo de debajo de la línea no se mueve)
+      dup(1, -9, -8, -8.6); px = px.map(([i, j]) => [i, j - 1]);               // parte alta de mayúsculas y letras altas
+      const xs = px.map(p => p[0]), l = Math.min(...xs), r = Math.max(...xs);
+      if (r - l >= 3) { dup(0, l + 1, r - 1, (l + r) / 2); adv++; }
+      return { px, adv };
+    }
+    // los píxeles de la tipografía DS van aquí escritos (avance + pares columna-fila): el menú nunca depende de cuándo carga la fuente
+    const GLYPHS = {"0":"656667647874878884979894a6a8a4b5b8b4c5c8c4d8d5e6e7e","1":"346565758595a5b5c5d5e","2":"6465666768788895a6a7a4b4c4d4e5e6e7e8e","3":"6465666768788895a6a7a8b8c8d4e5e6e7e","4":"746864787488849894a8a5b6b7b8b9b8c8d8e","5":"646566676864748494a5a6a7a8b8c8d4e5e6e7e","6":"65666764748494a5a6a7a4b8b4c8c4d8d5e6e7e","7":"646566676868788796a6b6c6d6e","8":"65666764787488849895a6a7a4b8b4c8c4d8d5e6e7e","9":"65666764787488849895a6a7a8a8b8c8d5e6e7e","A":"66667587859795a7a4b5b6b7b8b4c8c4d8d4e8e","B":"6465666764787488849894a5a6a7a4b8b4c8c4d8d4e5e6e7e","C":"6566676864748494a4b4c4d5e6e7e8e","D":"6465666764787488849894a8a4b8b4c8c4d8d4e5e6e7e","E":"5465666764748494a5a6a7a4b4c4d4e5e6e7e","F":"5465666764748494a5a6a7a4b4c4d4e","G":"6566676864748494a6a7a8a4b8b4c8c4d8d5e6e7e","H":"646864787488849894a5a6a7a8a4b8b4c8c4d8d4e8e","I":"2464748494a4b4c4d4e","J":"5767778797a7b7c7d4e5e6e","K":"646864777487849694a5a4b6b4c7c4d7d4e8e","L":"5464748494a4b4c4d4e5e6e7e","M":"64686478748587888495979894a6a8a4b6b8b4c8c4d8d4e8e","N":"646864757874858884969894a6a8a4b7b8b4c7c8c4d8d4e8e","O":"65666764787488849894a8a4b8b4c8c4d8d5e6e7e","P":"6465666764787488849894a5a6a7a4b4c4d4e","Q":"65666764787488849894a8a4b8b4c8c4d6d8d5e6e7e7f8f","R":"6465666764787488849894a5a6a7a4b7b4c7c4d8d4e8e","S":"55666764748495a6a7b7c7d4e5e6e","T":"646566676866768696a6b6c6d6e","U":"646864787488849894a8a4b8b4c8c4d8d5e6e7e","V":"646864787488859795a7a5b7b5c7c6d6e","W":"6468647874868884969894a6a8a4b6b8b5c7c5d7d5e7e","X":"646864787587859796a5b7b5c7c4d8d4e8e","Y":"646864787587859796a6b6c6d6e","Z":"5465666767768695a6a5b5c4d4e5e6e7e","a":"6495969798a5b6b7b8b4c8c4d8d5e6e7e8e","b":"6464748495969794a8a4b8b4c8c4d8d4e5e6e7e","c":"6596979894a4b4c4d5e6e7e8e","d":"6868788596979894a8a4b8b4c8c4d8d5e6e7e8e","e":"65969794a8a4b5b6b7b8b4c4d5e6e7e8e","f":"566765758495969795a5b5c5d5e","g":"6596979894a8a4b8b4c8c5d6d7d8d8e4f5f6f7f","h":"6464748495969794a8a4b8b4c8c4d8d4e8e","i":"247494a4b4c4d4e","j":"467696a6b6c6d6e4f5f","k":"546474849794a6a4b5b4c6c4d7d4e7e","l":"3464748494a4b4c4d5e","m":"84959697989994a7aaa4b7bab4c7cac4d7dad4e7eae","n":"6495969794a8a4b8b4c8c4d8d4e8e","o":"65969794a8a4b8b4c8c4d8d5e6e7e","p":"6495969794a8a4b8b4c8c4d5d6d7d4e4f","q":"6596979894a8a4b8b4c8c5d6d7d8d8e8f","r":"54969794a5a4b4c4d4e","s":"55969794a5b6b7c7d4e5e6e","t":"55758495969795a5b5c5d6e7e","u":"649894a8a4b8b4c8c4d8d5e6e7e8e","v":"649894a8a5b7b5c7c6d6e","w":"649894a6a8a4b6b8b4c6c8c5d7d5e7e","x":"649895a7a6b6c5d7d4e8e","y":"649894a8a5b7b5c7c6d6e4f5f","z":"649596979897a6b5c4d4e5e6e7e8e","Á":"6645567587859795a7a4b5b6b7b8b4c8c4d8d4e8e","É":"564554757677748494a5a6a7a4b4c4d4e5e6e7e","Í":"354454748494a4b4c4d4e","Ó":"67465576777488849894a8a4b8b4c8c4d8d5e6e7e","Ú":"674654787488849894a8a4b8b4c8c4d8d5e6e7e","Ü":"655754787488849894a8a4b8b4c8c4d8d5e6e7e","Ñ":"647874858884959894a6a8a4b6b8b4c7c8c4d7d8d4e8e","á":"67667495969798a5b6b7b8b4c8c4d8d5e6e7e8e","é":"676675969794a8a4b5b6b7b8b4c4d5e6e7e8e","í":"35647494a4b4c4d4e","ó":"676675969794a8a4b8b4c8c4d8d5e6e7e","ú":"6776849894a8a4b8b4c8c4d8d5e6e7e8e","ü":"6577749894a8a4b8b4c8c4d8d5e6e7e8e","ñ":"666865777495969794a8a4b8b4c8c4d8d4e8e","ç":"79859994a5a4b5b4c5cac5d6d9d6e7e8e6g7g8g8h","à":"66677495969798a5b6b7b8b4c8c4d8d5e6e7e8e","è":"656675969794a8a4b5b6b7b8b4c4d5e6e7e8e","ò":"656675969794a8a4b8b4c8c4d8d5e6e7e","ï":"44767595a5b5c5d5e","Ç":"55666764748494a4b4c5d6d7d6e5f",".":"24e",",":"35e4f",":":"2484c",";":"3585c4d","-":"64b5b6b7b8b","+":"6696a4b5b6b7b8b6c6d","/":"4666768595a5b4c4d4e","@":"86676865797487888a8496989a94a6a8aaa4b6b8bab4c7c8c9c5d6e7e8e9e","&":"7665777587859796a5b7b9b4c8c4d8d5e6e7e9e","¡":"24647494a4b4c4d4e","!":"2464748494a4b4d4e","¿":"56667696a5b4c4d5e6e7e","?":"54656667778695a5b5d5e","(":"4665758494a4b5c5d6e",")":"4465758696a6b5c5d4e","'":"24647","·":"24b"};
+    const maps = {};
+    function glyph(c) {
+      if (maps[c]) return maps[c];
+      const d = GLYPHS[c] || '4', px = []; for (let i = 1; i < d.length; i += 2) px.push([parseInt(d[i], 36) - 4, parseInt(d[i + 1], 36) - 15]);
+      return (maps[c] = grow({ px, adv: parseInt(d[0], 36) }));
+    }
+    function label(cv, g, txt, cx, h) {
+      const x = cv.getContext('2d'), t = g.t, gl = [...txt].map(glyph);
+      let W = 0, l = 99, r = -99; gl.forEach(c => { c.px.forEach(([i]) => { l = Math.min(l, W + i); r = Math.max(r, W + i); }); W += c.adv; });
+      let X = Math.round(cx - (r - l + 1) / 2) - l; const Y = Math.round((h - 11) / 2) + 11; x.fillStyle = '#141414';   // centrado por lo que se ve de la letra
+      gl.forEach(c => { c.px.forEach(([i, j]) => x.fillRect((X + i) * t, (Y + j) * t, t, t)); X += c.adv; });
+    }
+    // todo el menú es un solo dibujo: cuadrícula, botones, letra y marco de selección comparten los mismos píxeles
+    function draw(root) {
+      const g = root._g, cv = $('.px-bg', root), x = cv.getContext('2d'), t = g.t;
+      x.drawImage(root._grid, 0, 0);
+      root._btn.forEach(b => {
+        if (!b.n.classList.contains('down')) { x.drawImage(b.cv, b.x * t, b.y * t); return; }
+        x.drawImage(b.cv, b.x * t, (b.y + 1) * t); x.fillStyle = 'rgba(0,0,0,.13)'; x.fillRect(b.x * t, (b.y + 1) * t, b.w * t, b.h * t);   // pulsado: baja un píxel y se oscurece
+      });
+      // el marco azul cubre justo el hueco y el borde del botón: cuatro esquinas idénticas y a la misma distancia
+      const [l, u, w, h] = root._at.map(Math.round), arm = Math.round(g.P * .19), R = (i, j, a, b) => x.fillRect(i * t, j * t, a * t, b * t);
+      x.fillStyle = root._navy;
+      for (const X of [l, l + w - arm]) for (const Y of [u, u + h - 2]) R(X, Y, arm, 2);
+      for (const X of [l, l + w - 2]) for (const Y of [u, u + h - arm]) R(X, Y, 2, arm);
+    }
+    // las dos pantallas empiezan y acaban en un píxel entero: con decimales, el navegador recoloca o difumina las líneas
+    function snap() {
+      if (slide || el.ds.hidden) return;
+      const r = devicePixelRatio || 1, q = Number.isInteger(r) ? 1 : r, dn = v => Math.floor(v * q + .02) / q, up = v => Math.ceil(v * q - .02) / q;
+      for (const s of [el.top, el.bottom]) {
+        ['left', 'top', 'width', 'height'].forEach(k => { s.style[k] = ''; });
+        const d = el.ds.getBoundingClientRect(), b = s.getBoundingClientRect(); if (!b.width) continue;
+        const l = dn(b.left), u = dn(b.top + scrollY) - scrollY;
+        Object.assign(s.style, { left: l - d.left + 'px', top: u - d.top + 'px', width: up(b.right) - l + 'px', height: up(b.bottom + scrollY) - scrollY - u + 'px' });
+      }
+    }
+    function paint(force) {
+      snap();
+      for (const [scr, menu] of [[el.bottom, true], [el.top, false]]) {
+        const root = $('.px-menu', scr); if (!root) continue;
+        const g = measure(scr, menu); if (!g || (!force && root._key === g.key)) continue;
+        root._key = g.key; root._g = g;
+        const cv = $('.px-bg', root); cv.width = g.W; cv.height = g.H; root._navy = getComputedStyle(root).getPropertyValue('--navy').trim() || '#17375e';
+        grid(root._grid = document.createElement('canvas'), g);
+        root._btn = $$('.px-btn', root).map(n => {
+          const [c, r, span] = n.dataset.cell.split(',').map(Number), x = g.x0 + c * g.PX + 2, y = g.y0 + r * g.PY + 2, w = span * g.PX - 3, h = g.PY - 3, cv = document.createElement('canvas');
+          const f = face(cv, g, n.dataset.icon, w, h, n.hasAttribute('data-raya'));
+          label(cv, g, n.dataset.label, f.c, h);
+          Object.assign(n.style, { left: g.css(x) + 'px', top: g.css(y) + 'px', width: g.css(w) + 'px', height: g.css(h) + 'px' });   // zona que se pulsa
+          return { n, cv, x, y, w, h };
+        });
+        root._sel = Math.min(menu ? state.menuSel : root._sel || 0, root._btn.length - 1);
+        const b = root._btn[root._sel]; root._at = b ? [b.x - 1, b.y - 1, b.w + 2, b.h + 2] : [0, 0, 0, 0];
+        cancelAnimationFrame(root._raf); draw(root);
+      }
+    }
+    function select(i, scr) {
+      const root = $('.px-menu', scr), b = root && root._btn && root._btn[i]; if (!b) return;
+      if (root._sel === i) { draw(root); return; }
+      root._sel = i; cancelAnimationFrame(root._raf);
+      const from = root._at.slice(), to = [b.x - 1, b.y - 1, b.w + 2, b.h + 2], t0 = performance.now();
+      const run = () => { const k = Math.min(1, (performance.now() - t0) / 80); root._at = from.map((v, j) => v + (to[j] - v) * k); draw(root); if (k < 1 && root.isConnected) root._raf = requestAnimationFrame(run); };
+      run();
+    }
+    const press = (n, on) => { n.classList.toggle('down', on); const root = n.closest('.px-menu'); if (root && root._btn) draw(root); };
+    let q = 0; const later = () => { cancelAnimationFrame(q); q = requestAnimationFrame(() => { if (!slide) paint(); }); };
+    addEventListener('resize', later);
+    if (window.ResizeObserver) { const ro = new ResizeObserver(later); ro.observe(el.top); ro.observe(el.bottom); }
+    return { paint, select, press };
+  })();
 
   function viewHome() {
     showDS();
@@ -467,9 +714,9 @@
     const c = list[state.carousel];
     const top = screen(el.top, `
       <div class="carousel" id="carousel">
-        <button type="button" class="nav-arrow" data-car="-1" aria-label="${t('prev')}"><img src="/assets/img/flecha-izq.svg" alt=""></button>
+        <button type="button" class="nav-arrow" data-car="-1" aria-label="${t('prev')}"><img src="/assets/img/flecha-izq.svg?v=119c6107" alt=""></button>
         <a class="cart-link" href="${c.game ? '/jugar/' : `/idea/${c.id}/`}" aria-label="${esc(t('open'))}: ${esc(c.client ? c.client + ' — ' : '')}${esc(title(c))}">${cart3d(c)}</a>
-        <button type="button" class="nav-arrow" data-car="1" aria-label="${t('next')}"><img src="/assets/img/flecha-der.svg" alt=""></button>
+        <button type="button" class="nav-arrow" data-car="1" aria-label="${t('next')}"><img src="/assets/img/flecha-der.svg?v=0d4092dc" alt=""></button>
       </div>`, 'scr-carousel ui');
     $$('[data-car]', top).forEach(b => b.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); moveCarousel(+b.dataset.car); }));
     $('.cart-link', top).addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); openFromCarousel(); });
@@ -481,38 +728,25 @@
       if (Math.abs(dx) > 36) { e.preventDefault(); moveCarousel(dx < 0 ? 1 : -1); }
     });
 
-    const faces = MENU.map((b, i) => {
-      const bg = `background-size:${10000 / b.w}% ${10000 / b.h}%;background-position:${b.l / (100 - b.w) * 100}% ${b.t / (100 - b.h) * 100}%`;
-      const label = t(b.key);
-      return `<span class="btn-face" data-face="${i}" style="left:${b.l}%;top:${b.t}%;width:${b.w}%;height:${b.h}%;${bg}">
-        <span class="btn-label" style="left:${(b.lx - b.l) / b.w * 100}%">${esc(label)}</span></span>`;
-    }).join('');
     const hots = MENU.map((b, i) => {
-      const st = `left:${b.l}%;top:${b.t}%;width:${b.w}%;height:${b.h}%`;
-      const label = t(b.key);
-      return b.href
-        ? `<a class="hot" href="${b.href}" data-menu="${i}" style="${st}" aria-label="${esc(label)}"></a>`
-        : `<button type="button" class="hot" data-menu="${i}" data-mini style="${st}" aria-label="${esc(label)}"></button>`;
+      const at = `class="hot px-btn" data-menu="${i}" data-cell="${b.cell}" data-icon="${b.key}" data-label="${esc(t(b.key))}"${b.raya ? ' data-raya' : ''} aria-label="${esc(t(b.key))}"`;
+      return b.href ? `<a ${at} href="${b.href}"></a>` : `<button type="button" ${at} data-mini></button>`;
     }).join('');
-    const bottom = screen(el.bottom, `
-      <img class="fill" src="/assets/img/menu-base.png" alt="" draggable="false">
-      ${faces}
-      <span class="selframe" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
-      ${hots}`, 'img-scr menu-scr ui');
+    const bottom = screen(el.bottom, `<canvas class="px-bg" aria-hidden="true"></canvas>${hots}`, 'img-scr menu-scr px-menu ui');
+    PXM.paint();
     $$('.hot', bottom).forEach(h => {
       const i = +h.dataset.menu;
-      const face = $(`[data-face="${i}"]`, bottom);
       h.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse' && state.menuSel !== i) { state.menuSel = i; paintMenuSel(); } });
       h.addEventListener('focus', () => { state.menuSel = i; paintMenuSel(); });
-      h.addEventListener('pointerdown', () => face.classList.add('down'));
-      ['pointerup', 'pointerleave', 'pointercancel', 'blur'].forEach(ev => h.addEventListener(ev, () => face.classList.remove('down')));
+      h.addEventListener('pointerdown', () => PXM.press(h, true));
+      ['pointerup', 'pointerleave', 'pointercancel', 'blur'].forEach(ev => h.addEventListener(ev, () => PXM.press(h, false)));
       h.addEventListener('click', e => {
         e.preventDefault(); e.stopPropagation();
         if (state.busy) return;
         state.menuSel = i; paintMenuSel();
-        face.classList.add('down'); sfx('press');
+        PXM.press(h, true); sfx('press');
         setTimeout(() => {
-          face.classList.remove('down');
+          PXM.press(h, false);
           if (h.hasAttribute('data-mini')) openMini(); else go(h.getAttribute('href'));
         }, 110);
       });
@@ -521,9 +755,7 @@
     prefetchSoon();
   }
   function paintMenuSel() {
-    const f = $('.selframe', el.bottom); if (!f) return;
-    const b = MENU[state.menuSel];
-    Object.assign(f.style, { left: (b.l - 0.7) + '%', top: (b.t - 0.9) + '%', width: (b.w + 1.4) + '%', height: (b.h + 1.8) + '%' });
+    PXM.select(state.menuSel, el.bottom);
   }
   let nameTimer = 0;
   function showCartName() {
@@ -593,14 +825,49 @@
   }
   function paintLibLabel(show) {
     const p = libOrder[state.libSel];
-    el.libLabel.innerHTML = show && p ? `${p.game || p.client ? `<b>${esc(p.game ? t('game') : p.client)}</b> ` : ''}${esc(title(p))}${p.year ? ` <span>${esc(p.year)}</span>` : ''}` : '&nbsp;';
+    el.libLabel.innerHTML = show && p ? `${p.game || p.client ? `<b>${esc(p.game ? t('game') : p.client)}</b> ` : ''}${titleHtml(p)}${p.year ? ` <span>${esc(p.year)}</span>` : ''}` : '&nbsp;';
   }
   function fitCaseRot() {
     // en móvil vertical el estuche se gira 90° para que los cartuchos sean más grandes
     el.caseRot.classList.toggle('rotated', isMobile() && innerHeight > innerWidth * 1.1);
   }
-  async function viewIdeas(prev) {
-    el.ds.hidden = true; el.library.hidden = false;
+  /* La DS y el estuche se mueven juntos, como una sola tira: la misma distancia, a la vez y con la misma curva.
+     Ordenador y tableta: a Ideas todo va hacia la izquierda; al volver, hacia la derecha.
+     Móvil: a Ideas todo sube (el estuche viene por debajo de la DS); al volver, todo baja. */
+  const SLIDE_MS = 900;
+  const PIN = ['position', 'left', 'top', 'width', 'height', 'margin'];
+  function slideSwap(toCase, from) {           // from: dónde estaba lo que se va, medido antes de cambiar de pantalla
+    const out = toCase ? el.ds : el.library, inn = toCase ? el.library : el.ds, v = isMobile();
+    out.hidden = false;
+    Object.assign(out.style, { position: 'fixed', left: from.left + 'px', top: from.top + 'px', width: from.width + 'px', height: from.height + 'px', margin: '0' });
+    out.classList.add('leaving'); el.stage.classList.add('sliding');
+    const box = el.ds.getBoundingClientRect(), d = Math.ceil(v ? Math.max(innerHeight, box.bottom) : Math.max(innerWidth, box.right));
+    const k = toCase ? -d : d, at = n => ({ transform: v ? `translate3d(0,${n}px,0)` : `translate3d(${n}px,0,0)` });
+    const o = { duration: SLIDE_MS, easing: 'cubic-bezier(.6,0,.2,1)', fill: 'both' };
+    const anims = [out.animate([at(0), at(k)], o), inn.animate([at(-k), at(0)], o)];
+    const me = slide = { anims, out, toCase };
+    if (toCase) warmCase();
+    return Promise.all(anims.map(a => a.finished)).then(() => { if (slide === me) { endSlide(); return true; } return false; }, () => false);
+  }
+  function endSlide() {
+    if (!slide) return;
+    const { anims, out, toCase } = slide; slide = null;
+    out.hidden = true;
+    anims.forEach(a => a.cancel());
+    PIN.forEach(k => { out.style[k] = ''; });
+    out.classList.remove('leaving'); el.stage.classList.remove('sliding');
+    if (toCase) { stopTop(); paintStickers(); } else PXM.paint();
+  }
+  // con el estuche delante no puede seguir sonando el vídeo de la idea
+  function stopTop() {
+    if (!$('video, iframe', el.top)) return;
+    $$('video', el.top).forEach(v => { v.pause(); v.removeAttribute('src'); v.load(); });
+    el.top.innerHTML = '';
+  }
+  async function viewIdeas(prev, from) {
+    el.ds.hidden = !from; el.library.hidden = false;
+    $$('video', el.top).forEach(v => v.pause());
+    if (!from) stopTop();
     el.library.getAnimations().forEach(a => a.cancel());
     el.library.style.opacity = '';
     applyShell(); fitCaseRot();
@@ -612,28 +879,37 @@
       const idx = libOrder.findIndex(p => p.id === prev.id);
       if (idx >= 0) selectSlot(idx, true);
     } else { $$('.slot', el.slots).forEach(s => s.classList.remove('sel')); paintLibLabel(false); }
-    caseAnim?.cancel(); caseAnim = null;
-    el.caseEl.classList.remove('moving', 'stowing');
-    if (fromIdea) { el.caseEl.classList.remove('closed'); el.caseEl.classList.add('opened'); return; }
+    caseAnim?.cancel(); caseAnim = null; dropLid();
+    el.caseEl.classList.remove('moving');
+    placeCase(!fromIdea);
+    if (fromIdea) { el.caseEl.classList.remove('closed'); el.caseEl.classList.add('opened'); if (from) slideSwap(true, from); return; }
     // empieza cerrado y se abre solo al llegar (también se puede abrir antes tocándolo, con A o la cruceta)
     el.caseEl.classList.remove('opened'); el.caseEl.classList.add('closed');
     clearTimeout(caseTimer);
+    if (from) { slideSwap(true, from).then(ok => { if (ok && state.route.name === 'ideas') openCase(); }); return; }   // llega cerrado y se abre al pararse
     caseTimer = setTimeout(() => { if (state.route.name === 'ideas') openCase(); }, 0);   // sin espera: se abre al llegar
   }
   let caseTimer = 0;
 
   /* Apertura del estuche: tu animación (recortada, estabilizada y con el fondo fundido a blanco).
-     Empieza exactamente en tu foto del estuche cerrado y termina en la del abierto; el cierre es el mismo vídeo al revés.
+     Empieza exactamente en tu foto del estuche cerrado y termina en la del abierto; no hay animación de cierre: al salir, el estuche se va abierto (Sofía, dic 2026).
      Las fotos quedan siempre debajo: si el vídeo tarda o el navegador no lo deja reproducir, nunca se ve un hueco. */
-  const CASE_MS = 1333;
+  const CASE_MS = 1400;
+  // cerrado, el estuche está centrado; al abrirse se desliza a su sitio a la vez que gira la tapa 
+  function placeCase(closed) {
+    const m = $('.case-media', el.caseEl);
+    m.style.transition = 'none'; el.caseEl.classList.toggle('mid', closed); void m.offsetWidth; m.style.transition = '';
+  }
   let caseAnim = null;
-  const caseVid = { open: $('.anim-open', el.caseEl), close: $('.anim-close', el.caseEl) };
+  const caseVid = $('.anim-open', el.caseEl);
   function warmCase() {
-    Object.values(caseVid).forEach(v => { if (v.readyState < 2) { v.preload = 'auto'; try { v.load(); } catch (e) {} } });
+    if (caseVid.readyState < 2) { caseVid.preload = 'auto'; try { caseVid.load(); } catch (e) {} }
     $$('.case-still', el.caseEl).forEach(im => im.decode && im.decode().catch(() => {}));
   }
-  function animateLid(open) {
-    const v = open ? caseVid.open : caseVid.close;
+  // retira el vídeo y deja las fotos
+  function dropLid() { caseVid.classList.remove('on'); caseVid.pause(); }
+  function animateLid() {
+    const v = caseVid;
     el.caseEl.classList.add('moving');
     let done = false, timer = 0, resolveFn;
     const p = new Promise(res => { resolveFn = res; });
@@ -642,10 +918,10 @@
       v.onended = null;
       el.caseEl.classList.remove('moving');
       if (ok) {
-        el.caseEl.classList.remove('closed', 'opened'); el.caseEl.classList.add(open ? 'opened' : 'closed');
-        // la foto final ya está debajo y es idéntica al último fotograma: el vídeo se retira dos fotogramas después
-        requestAnimationFrame(() => requestAnimationFrame(() => { v.classList.remove('on'); v.pause(); try { v.currentTime = 0; } catch (e) {} }));
-      } else { v.classList.remove('on'); v.pause(); }
+        el.caseEl.classList.remove('closed', 'mid'); el.caseEl.classList.add('opened');
+        // el vídeo se queda quieto en su último fotograma: no hay cambio de imagen y por tanto no hay salto (la foto queda debajo, de reserva)
+        v.pause();
+      } else dropLid();
       if (caseAnim === ctl) caseAnim = null;
       resolveFn(ok);
     };
@@ -654,7 +930,8 @@
     if (reduced()) { finish(true); return p; }
     const fallback = () => {
       // sin vídeo: un fundido corto entre tus dos fotos
-      const to = $(open ? '.still-open' : '.still-closed', el.caseEl);
+      dropLid();
+      const to = $('.still-open', el.caseEl);
       to.style.visibility = 'visible'; to.style.zIndex = '1';
       const end = () => { to.style.visibility = ''; to.style.zIndex = ''; finish(true); };
       to.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 320, easing: 'ease' }).finished.then(end, end);
@@ -664,7 +941,7 @@
     const start = () => {
       if (done) return;
       const pr = v.play();
-      const show = () => { if (!done) v.classList.add('on'); };
+      const show = () => { if (!done) { v.classList.add('on'); el.caseEl.classList.remove('mid'); } };
       if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(show); else v.addEventListener('playing', show, { once: true });
       timer = setTimeout(() => finish(true), CASE_MS + 1500);    // red de seguridad
       if (pr && pr.catch) pr.catch(() => { if (!done) { clearTimeout(timer); v.classList.remove('on'); fallback(); } });
@@ -680,16 +957,9 @@
     return p;
   }
   function openCase() {
-    if (state.route.name !== 'ideas' || caseAnim || el.caseEl.classList.contains('opened')) return;
+    if (state.route.name !== 'ideas' || slide || caseAnim || el.caseEl.classList.contains('opened')) return;
     sfx('case');
-    animateLid(true).then(ok => { if (ok) state.caseOpenedOnce = true; });
-  }
-  function closeCase() {
-    // al salir del estuche: los cartuchos se recogen y la tapa se cierra (la apertura al revés)
-    if (!el.caseEl.classList.contains('opened') || reduced()) return Promise.resolve();
-    sfx('case');
-    el.caseEl.classList.add('stowing');
-    return animateLid(false).then(ok => { el.caseEl.classList.remove('stowing'); return ok; });   // los cartuchos se recogen mientras baja la tapa, sin pausa
+    animateLid().then(ok => { if (ok) state.caseOpenedOnce = true; });
   }
   el.caseEl.addEventListener('click', e => { if (!el.caseEl.classList.contains('opened') && !e.target.closest('.slot')) openCase(); });
 
@@ -770,14 +1040,14 @@
         { transform: 'translateY(-6%) scale(1.07)', filter: 'drop-shadow(0 14px 12px rgba(0,0,0,.24))' },
         { transform: `translateY(${out}px) scale(1.07)`, filter: 'drop-shadow(0 22px 18px rgba(0,0,0,.18))' }
       ], { duration: 520, easing: 'cubic-bezier(.5,0,.75,.4)', fill: 'forwards' });
-      // mientras sube, el estuche empieza a cerrarse
+      // mientras sube, el estuche empieza a irse
       if (fromCase && el.caseEl.classList.contains('opened')) await wait(260);
       else await rise.finished.catch(() => {});
       if (!alive()) return;
     }
-    // 1) el estuche se cierra
+    // 1) el estuche se desvanece, abierto
     if (fromCase && el.caseEl.classList.contains('opened')) {
-      await closeCase(); if (!alive()) return;
+      await A(el.library, [{ opacity: 1 }, { opacity: 0 }], { duration: 260, easing: 'ease-in', fill: 'forwards' }).finished.catch(() => {}); if (!alive()) return;
     }
     // 2) la DS de la idea aparece en su sitio, con las pantallas vacías
     el.ds.classList.add('blank');
@@ -834,31 +1104,26 @@
 
     if (!opts.keepTop || el.top.dataset.id !== id || !$('.scr-media', el.top)) {
       el.top.dataset.id = id;
-      const navHtml = nav(
-        `<a href="/idea/${prev.id}/" aria-label="${t('prev')}: ${esc(title(prev))}">&lt;&lt;</a>`,
-        `<a href="/ideas/" data-back>BACK</a>`,
-        `<a href="/idea/${next.id}/" aria-label="${t('next')}: ${esc(title(next))}">&gt;&gt;</a>`);
       let media = '';
       if (m.type === 'video' || m.type === 'videos') {
         const cm = curMedia(p);
         media = `<button class="poster-btn${cm.vertical ? ' vert' : ''}" type="button" data-play aria-label="${t('play')}: ${esc(title(p))}${m.type === 'videos' ? ' — ' + esc(tx(cm.label)) : ''}">
-          <img src="${cm.poster}" alt="${esc(title(p))} — ${esc(p.client)}" decoding="async" fetchpriority="high"></button>`;
+          <img src="${cm.poster}" alt="${esc(title(p))} — ${esc(p.client)}" decoding="sync" fetchpriority="high"></button>`;
       } else if (m.type === 'board') {
-        media = `<button class="poster-btn" type="button" data-zoom aria-label="${t('expandBoard')}">${ZOOM_ICO}<img src="${m.src}" alt="Board — ${esc(title(p))}" decoding="async" fetchpriority="high"></button>`;
+        media = `<button class="poster-btn" type="button" data-zoom aria-label="${t('expandBoard')}">${ZOOM_ICO}<img src="${m.src}" alt="Board — ${esc(title(p))}" decoding="sync" fetchpriority="high"></button>`;
       } else if (m.type === 'images') {
-        media = `<button class="poster-btn" type="button" data-zoom aria-label="${t('expandImage')}">${ZOOM_ICO}<img src="${m.images[0].src}" alt="${esc(tx(m.images[0].alt))}" decoding="async"></button>`;
+        media = `<button class="poster-btn" type="button" data-zoom aria-label="${t('expandImage')}">${ZOOM_ICO}<img src="${m.images[0].src}" alt="${esc(tx(m.images[0].alt))}" decoding="sync"></button>`;
       }
       if (m.type === 'gallery') {
-        // dirección de arte: composición a pantalla completa con el mismo sistema que la de abajo
-        screen(el.top, `<img class="fill" src="${m.cover}" alt="${esc(title(p))}" draggable="false">${navHtml}
-          <button class="hot dire-open" type="button" data-zoom style="left:0;top:14%;width:100%;height:86%" aria-label="${t('viewGallery')}"></button>
-          <span class="dire-ico" style="left:10.69%;top:17.0%">${ZOOM_ICO}</span>`, 'img-scr user-top dire-top');
-        $('.dire-open', el.top).addEventListener('click', e => openGallery(e.currentTarget));
-      } else {
-        const vmenu = m.type === 'videos' ? `<div class="vid-menu" role="group" aria-label="${t('videos')}">${m.items.map((it, k) =>
-          `<button type="button" data-vid="${k}" aria-pressed="${k === (state.vid || 0)}">${esc(tx(it.label))}</button>`).join('')}</div>` : '';
-        screen(el.top, `${navHtml}<div class="media-box">${media}</div>${vmenu}`, 'scr-media ui');
-        bindTop(p);
+        // dirección de arte: el conjunto va en la misma caja que los boards y los vídeos (mismos aires)
+        media = `<button class="poster-btn conjunto" type="button" data-zoom aria-label="${t('viewGallery')}">${ZOOM_ICO}<img src="${m.cover}" alt="${esc(title(p))}" decoding="sync" fetchpriority="high"></button>`;
+      }
+      {
+        // como en una sala: la pieza centrada, con el mismo margen en todas las ideas; flechas a los lados para pasar de idea; posición solo si hay varias piezas
+        const n = m.type === 'videos' ? m.items.length : 1;
+        const arrow = (d, f, k) => `<button type="button" class="pz-arrow ${f}" data-pz="${d}" aria-label="${t(k)}${n > 1 ? '' : ': ' + esc(title(d < 0 ? prev : next))}"><img src="${d < 0 ? '/assets/img/flecha1-izq.svg?v=638af5b4' : '/assets/img/flecha1-der.svg?v=7bb1fca8'}" alt="" draggable="false"></button>`;
+        screen(el.top, `<div class="media-box">${media}</div>${arrow(-1, 'izq', 'prev')}${arrow(1, 'der', 'next')}${n > 1 ? `<p class="pz-pos" aria-live="polite">${piecePos(state.vid || 0, n)}</p>` : ''}`, 'scr-media ui');
+        bindTop(p, prev, next);
       }
     }
 
@@ -922,28 +1187,36 @@
     if (!f) { f = document.createElement('section'); f.id = 'm-ficha'; f.className = 'm-ficha'; el.ds.after(f); }
     f.innerHTML = html;
   }
-  const ZOOM_ICO = `<img class="zoom-ico" src="/assets/img/ampliar.png" alt="" aria-hidden="true" width="18" height="18" draggable="false">`;
+  const ZOOM_ICO = `<img class="zoom-ico" src="/assets/img/ampliar.png?v=80531a92" alt="" aria-hidden="true" width="18" height="18" draggable="false">`;
   function linkify(text, link) {
     let s = esc(text);
     if (link) s = s.replace(esc(link.label), `<a href="${esc(link.url)}" target="_blank" rel="noopener">${esc(link.label)}</a>`);
     return s;
   }
-  function bindTop(p) {
+  const piecePos = (k, n) => `${String(k + 1).padStart(2, '0')}/${String(n).padStart(2, '0')}`;
+  function bindTop(p, prev, next) {
     const play = $('[data-play]', el.top);
     if (play) play.addEventListener('click', () => startVideo(p));
-    $$('.vid-menu [data-vid]', el.top).forEach(b => b.addEventListener('click', () => pickVideo(p, +b.dataset.vid)));
+    $$('[data-pz]', el.top).forEach(b => b.addEventListener('click', () => {
+      // recorrido continuo: primero las piezas de la idea (si tiene varias) y, al acabar, la idea siguiente o la anterior
+      const d = +b.dataset.pz, k = (state.vid || 0) + d;
+      if (p.media.type === 'videos' && k >= 0 && k < p.media.items.length) pickVideo(p, k);
+      else go(`/idea/${(d < 0 ? prev : next).id}/`, { sound: 'move' });
+    }));
     $$('.media-box [data-zoom]', el.top).forEach(b => b.addEventListener('click', () => openMedia(p, b)));
   }
-  function curMedia(p) { const m = p.media; return m.type === 'videos' ? m.items[Math.min(state.vid || 0, m.items.length - 1)] : m; }
+  // cada pieza puede llevar su versión oficial en otro idioma (content.json → "en": { "embed": … })
+  function curMedia(p) { const m = p.media, it = m.type === 'videos' ? m.items[Math.min(state.vid || 0, m.items.length - 1)] : m; return it[lang] && typeof it[lang] === 'object' ? { ...it, ...it[lang] } : it; }
+  const mediaByLang = p => (p.media.items || [p.media]).some(it => it.en && typeof it.en === 'object');
   // cambia de pieza en el menú de vídeos: para la que sonaba y arranca la elegida
   function pickVideo(p, k) {
     if (k === (state.vid || 0) && $('video.case-video', el.top)) return;
     state.vid = k; sfx('move');
     const box = $('.media-box', el.top), cm = curMedia(p);
     $$('video', box).forEach(v => { v.pause(); v.removeAttribute('src'); v.load(); });
-    box.innerHTML = `<button class="poster-btn${cm.vertical ? ' vert' : ''}" type="button" data-play aria-label="${t('play')}: ${esc(title(p))} — ${esc(tx(cm.label))}"><img src="${cm.poster}" alt="" decoding="async"></button>`;
+    box.innerHTML = `<button class="poster-btn${cm.vertical ? ' vert' : ''}" type="button" data-play aria-label="${t('play')}: ${esc(title(p))} — ${esc(tx(cm.label))}"><img src="${cm.poster}" alt="" decoding="sync"></button>`;
     $('[data-play]', box).addEventListener('click', () => startVideo(p));
-    $$('.vid-menu [data-vid]', el.top).forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.vid === k)));
+    const pos = $('.pz-pos', el.top); if (pos) pos.textContent = piecePos(k, p.media.items.length);
     startVideo(p, false, true);
   }
   function watchScroll(sc, wrap) {
@@ -999,9 +1272,13 @@
      11. Visor ampliado: vídeo, boards (zoom real), imágenes y galería
      --------------------------------------------------------------- */
   const V = { mode: null, items: [], index: 0, scale: 1, fit: 1, max: 1, x: 0, y: 0, nat: { w: 1, h: 1 }, video: null, placeholder: null, opener: null, fromGrid: false, gridScroll: 0 };
+  // el menú de arriba está siempre: al abrir un visor pasa a su capa, y al cerrarlo vuelve a su sitio
+  const topbar = $('#topbar'), topbarHome = document.createComment('menú');
+  topbar.before(topbarHome);
+  function menuIn(layer) { if (layer) layer.prepend(topbar); else topbarHome.after(topbar); }
   function openViewerShell(mode, opener) {
     V.mode = mode; el.viewer.dataset.mode = mode;
-    if (!el.viewer.open) { V.opener = opener || document.activeElement; el.viewer.showModal(); sfx('accept'); stylus.attach(el.viewer); }
+    if (!el.viewer.open) { V.opener = opener || document.activeElement; el.viewer.showModal(); el.viewer.focus({ preventScroll: true }); sfx('accept'); menuIn(el.viewer); stylus.attach(el.viewer); }
   }
   function closeViewer(silent) {
     if (!el.viewer.open) return;
@@ -1009,14 +1286,14 @@
       V.placeholder.replaceWith(V.video); V.video.classList.remove('in-viewer');
     }
     V.video = null; V.placeholder = null;
-    el.viewer.close();
+    menuIn(null); el.viewer.close();
     el.vBody.innerHTML = ''; el.vTools.innerHTML = ''; el.vCount.textContent = '';
     stylus.attach(document.body);
     if (!silent) sfx('back');
     const o = V.opener; V.opener = null;
     if (o && document.contains(o)) o.focus({ preventScroll: true });
   }
-  el.vClose.addEventListener('click', () => { if (V.mode === 'single' && V.fromGrid) showGrid(); else closeViewer(); });
+  function viewerBack() { if (V.mode === 'single' && V.fromGrid) showGrid(); else closeViewer(); }
   el.viewer.addEventListener('cancel', e => { e.preventDefault(); if (V.mode === 'single' && V.fromGrid) showGrid(); else closeViewer(); });
 
   function openMedia(p, opener) {
@@ -1034,7 +1311,7 @@
       if (node.tagName === 'VIDEO') v = node; else iframe = node;
     }
     openViewerShell('video', opener);
-    el.vCount.textContent = title(p);
+    el.vCount.textContent = '';
     if (v) {
       V.placeholder = document.createElement('div'); V.placeholder.className = 'video-placeholder';
       v.replaceWith(V.placeholder); V.video = v; v.classList.add('in-viewer');
@@ -1142,18 +1419,17 @@
   addEventListener('resize', () => { if (el.viewer.open && V.mode === 'single') fitImage(); });
 
   // --- galería de dirección de arte (orden y filas en content.json) ---
-  const galleryItems = () => C.gallery.flat().map(g => ({ id: g.id, src: `/assets/img/galeria/${g.id}.webp`, full: `/assets/img/galeria/full/${g.id}.webp`, w: g.w, h: g.h, alt: tx(g.alt) }));
+  const galleryItems = () => C.gallery.flat().map(g => ({ id: g.id, src: `/assets/img/galeria/${g.id}.webp?v=be36cc3f`, full: `/assets/img/galeria/full/${g.id}.webp?v=be36cc3f`, w: g.w, h: g.h, alt: tx(g.alt) }));
   function openGallery(opener) { V.gridScroll = 0; openViewerShell('grid', opener); showGrid(); }
   function showGrid() {
     V.mode = 'grid'; el.viewer.dataset.mode = 'grid'; V.fromGrid = false;
-    const gp = P.find(p => p.media.type === 'gallery');
-    el.vCount.textContent = gp ? title(gp) : t('gallery');
+    el.vCount.textContent = '';
     el.vTools.innerHTML = '';
     let n = 0;
     el.vBody.innerHTML = `<div class="gallery">${C.gallery.map(row => `<div class="g-row${row.length > 1 ? ' pair' : ''}">${row.map(g => {
       const i = n++;
       return `<button type="button" class="g-item" data-g="${i}" style="flex:${(g.w / g.h).toFixed(4)} 1 0;--r:${(g.w / g.h).toFixed(4)}" aria-label="${esc(tx(g.alt))}">
-        <img src="/assets/img/galeria/${g.id}.webp" alt="${esc(tx(g.alt))}" loading="lazy" decoding="async" width="${g.w}" height="${g.h}"></button>`;
+        <img src="/assets/img/galeria/${g.id}.webp?v=be36cc3f" srcset="/assets/img/galeria/${g.id}.webp?v=be36cc3f ${Math.round(g.w * Math.min(1, 1100 / Math.max(g.w, g.h)))}w, /assets/img/galeria/full/${g.id}.webp?v=be36cc3f ${g.w}w" sizes="${row.length > 1 ? '(max-width: 640px) 94vw, 50vw' : '(max-width: 640px) 94vw, 75vw'}" alt="${esc(tx(g.alt))}" loading="lazy" decoding="async" width="${g.w}" height="${g.h}"></button>`;
     }).join('')}</div>`).join('')}</div>`;
     requestAnimationFrame(() => { el.vBody.scrollTop = V.gridScroll || 0; });
     $$('.g-item', el.vBody).forEach(b => b.addEventListener('click', () => {
@@ -1167,37 +1443,97 @@
      --------------------------------------------------------------- */
   function viewUser() {
     showDS();
+    const has = voz.available();
     screen(el.top, `
-      <img class="fill cover" src="/assets/img/usuario-top.webp" alt="${esc(S.name)}" draggable="false">
-      ${nav('', '<a href="/" data-back>BACK</a>', '')}`, 'img-scr user-top');
+      <img class="fill cover" src="/assets/img/usuario-top.webp?v=4eed1dcc" alt="${esc(S.name)}" draggable="false">
+      ${has ? '<svg class="boca" viewBox="0 0 1536 1080" preserveAspectRatio="xMidYMid slice" aria-hidden="true" shape-rendering="crispEdges"><path/></svg>' : ''}
+      ${has ? nav('', '', '<button type="button" class="voz"></button>') : ''}`, 'img-scr user-top');
     screen(el.bottom, `<div class="about" tabindex="0">${tx(S.about).map(x => `<p>${esc(x)}</p>`).join('')}</div>`, 'scr-profile ui');
     mFicha(`<article class="mf-body mf-about"><h2 class="mf-title">${esc(S.name)}</h2>${tx(S.about).map(x => `<p class="body">${esc(x)}</p>`).join('')}<p class="mf-mail"><a href="/chat/">${t('contact')} &gt;&gt;</a></p></article>`);
+    if (has) voz.mount();
   }
+
+  /* Presentación con tu voz, como la de un personaje de videojuego.
+     Se activa sola en cuanto existan assets/audio/voz-es.mp3 y voz-en.mp3 (tools/publicar.py las detecta).
+     Mientras no estén, no aparece nada: nunca se sustituye por una voz genérica.
+     La boca es una forma de píxeles que cambia de tamaño con el volumen real del audio en cada instante. */
+  const voz = (() => {
+    const files = S.voice || {};
+    // cuadrados de 8 px sobre los labios del retrato (coordenadas de la foto, 1536×1080)
+    const MOUTH = ['', 'M576 640h40v8h-40z', 'M576 632h40v24h-40z', 'M576 624h40v8h8v24h-8v8h-40z', 'M576 616h32v8h16v40h-16v8h-32z'];
+    const ICO = { play: 'M0 5h3v6H0zM3 4h2v8H3zM5 2h2v12H5zM10 5h2v6h-2zM13 3h2v10h-2z', pause: 'M3 2h4v12H3zM9 2h4v12H9z' };
+    let au = null, an = null, buf = null, raf = 0, cur = '', peak = .05, last = 0, wantsRest = false;
+    const url = () => files[lang] || '';
+    function graph() {
+      if (au) return true;
+      if (!audio()) return false;
+      au = new Audio(); au.preload = 'auto';
+      const src = actx.createMediaElementSource(au);
+      // tratamiento ligero, inspirado en Los Sims: un punto más agudo y con más presencia, siempre inteligible
+      au.playbackRate = au.defaultPlaybackRate = 1.05; ['preservesPitch', 'webkitPreservesPitch', 'mozPreservesPitch'].forEach(k => { if (k in au) au[k] = false; });
+      const hp = actx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 170;
+      const pk = actx.createBiquadFilter(); pk.type = 'peaking'; pk.frequency.value = 2300; pk.Q.value = .9; pk.gain.value = 4;
+      const lp = actx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 7800;
+      an = actx.createAnalyser(); an.fftSize = 1024; buf = new Uint8Array(an.fftSize);
+      src.connect(hp).connect(pk).connect(lp).connect(an).connect(master);
+      au.addEventListener('ended', () => { au.currentTime = 0; paint(); });
+      ['play', 'pause'].forEach(ev => au.addEventListener(ev, paint));
+      au.addEventListener('error', () => { mouth(0); paint(); });
+      return true;
+    }
+    const playing = () => !!au && !au.paused && !au.ended;
+    function mouth(k) { const p = $('.boca path', el.top); if (p && p.dataset.k !== String(k)) { p.dataset.k = k; p.setAttribute('d', MOUTH[k]); } }
+    function tick(now) {
+      raf = 0; if (!playing()) { mouth(0); return; }
+      raf = requestAnimationFrame(tick);
+      if (now - last < 70) return; last = now;                             // a saltos, como un sprite
+      an.getByteTimeDomainData(buf);
+      let e = 0; for (const v of buf) { const d = (v - 128) / 128; e += d * d; }
+      e = Math.sqrt(e / buf.length); peak = Math.max(.03, peak * .996, e);
+      const x = e / peak; mouth(x < .12 ? 1 : x < .34 ? 2 : x < .62 ? 3 : 4);
+    }
+    function paint() {
+      const b = $('.voz', el.top), on = playing();
+      if (b) { b.setAttribute('aria-label', t(on ? 'voicePause' : 'voicePlay')); b.setAttribute('aria-pressed', String(on)); b.innerHTML = `<svg viewBox="0 0 16 16" width="16" height="16" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="${on ? ICO.pause : ICO.play}"/></svg>`; }
+      if (on && !raf) raf = requestAnimationFrame(tick);
+      if (!on) mouth(0);
+    }
+    function play() {
+      if (!url() || !graph()) return;
+      if (cur !== url()) { cur = url(); au.src = cur; peak = .05; }
+      au.play().then(paint, paint);
+    }
+    function pause() { if (au) au.pause(); }
+    function stop() { if (!au) return; au.pause(); try { au.currentTime = 0; } catch (e) {} }
+    document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+    return {
+      available: () => !!url(), playing, pause, stop,
+      mount() {
+        paint();
+        $('.voz', el.top).addEventListener('click', e => { e.stopPropagation(); playing() ? pause() : play(); });
+        if (soundOn && userGesture && !playing()) play();                 // al entrar, se presenta sola (si el sonido está activado)
+      }
+    };
+  })();
   function viewChat() {
     showDS();
     screen(el.top, `
-      ${nav('', '<a href="/" data-back>BACK</a>', '')}
-      <a class="chat-top" href="mailto:${esc(S.email)}" aria-label="${t('writeMe')}: ${esc(S.email)}">
-        <img class="chat-bubbles" src="/assets/img/chat-top.png" alt="" draggable="false">
-        <img class="chat-hand" src="/assets/img/mano.png" alt="" draggable="false">
-      </a>`, 'scr-chat ui');
+      <canvas class="px-bg" aria-hidden="true"></canvas>
+      <nav class="redes">${(S.links || []).slice(0, 2).map((k, i) => `<a class="red px-btn" data-cell="0,${i},4" data-raya data-label="${esc(k.label)}" data-icon="${/instagram/i.test(k.url) ? 'instagram' : 'linkedin'}" href="${esc(k.url)}" target="_blank" rel="noopener" aria-label="${esc(k.label)}: ${esc(k.handle)} (${t('newTab')})"></a>`).join('')}</nav>`, 'img-scr px-menu ui');
+    PXM.paint();
+    $$('.red', el.top).forEach((a, i) => {
+      const pick = () => PXM.select(i, el.top);
+      a.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') { pick(); sfx('move'); } });
+      a.addEventListener('focus', pick);
+      a.addEventListener('pointerdown', () => { pick(); PXM.press(a, true); });
+      ['pointerup', 'pointerleave', 'pointercancel', 'blur'].forEach(ev => a.addEventListener(ev, () => PXM.press(a, false)));
+      a.addEventListener('click', () => sfx('accept'));
+    });
     const tel = S.phone.replace(/\s/g, '');
-    const b = screen(el.bottom, `
+    screen(el.bottom, `
       <img class="fill" src="/assets/img/${lang === 'en' ? 'chat-ds-en' : 'chat-ds'}.webp" alt="" draggable="false">
       <a class="hot pc-line" style="left:31%;top:8%;width:66%;height:14%" href="tel:${tel}" aria-label="${t('call')}: ${esc(S.phone)}"><span class="pc-text">${esc(S.phone)}</span></a>
-      <a class="hot pc-line" style="left:9%;top:29%;width:76%;height:15%" href="mailto:${esc(S.email)}" aria-label="${t('writeMe')}: ${esc(S.email)}"><span class="pc-text">${esc(S.email)}</span></a>
-      <button type="button" class="pc-copy">${t('copyEmail')}</button>`, 'img-scr chat-scr');
-    $('.pc-copy', b).addEventListener('click', async e => {
-      const btn = e.currentTarget;
-      let ok = false;
-      try { await navigator.clipboard.writeText(S.email); ok = true; } catch (err) {
-        const ta = document.createElement('textarea'); ta.value = S.email; ta.style.position = 'fixed'; ta.style.opacity = '0';
-        document.body.appendChild(ta); ta.select(); try { ok = document.execCommand('copy'); } catch (e2) {} ta.remove();
-      }
-      if (!ok) { toast(S.email); return; }
-      btn.textContent = t('copied'); btn.classList.add('ok'); sfx('accept'); toast(`${t('copied')} ${S.email}`);
-      setTimeout(() => { btn.textContent = t('copyEmail'); btn.classList.remove('ok'); }, 2200);
-    });
+      <a class="hot pc-line" style="left:9%;top:29%;width:76%;height:15%" href="mailto:${esc(S.email)}" aria-label="${t('writeMe')}: ${esc(S.email)}"><span class="pc-text">${esc(S.email)}</span></a>`, 'img-scr chat-scr');
   }
 
   /* ---------------------------------------------------------------
@@ -1206,7 +1542,7 @@
   function viewGame() {
     if (!GAME) return viewNotFound();
     showDS();
-    screen(el.top, `${nav('', '<a href="/ideas/" data-back>BACK</a>', '')}
+    screen(el.top, `
       <div class="media-box"><img class="game-cover" src="/assets/cart/${GAME.id}.webp" alt="${esc(GAME.title)}" draggable="false"></div>`, 'scr-media ui');
     const b = screen(el.bottom, `<article class="info game-info">
       <h1>${esc(GAME.title)}</h1><p class="meta"><span class="m-client">${t('game')}</span><span>${esc(S.name)}</span></p>
@@ -1247,6 +1583,7 @@
   }
   // «Proyectos» (barra superior) lleva directamente al estuche; el listado rápido queda en el código por si se quiere recuperar
   $('#quick-close').addEventListener('click', () => el.quick.close());
+  el.quick.addEventListener('close', () => { if (!el.viewer.open) menuIn(null); });
   el.quick.addEventListener('close', () => stylus.attach(document.body));
   el.quick.addEventListener('click', e => { if (e.target === el.quick) el.quick.close(); });
 
@@ -1374,6 +1711,66 @@
   /* --- Copia de la interfaz en un lienzo (para saber qué es sólido y de qué color es cada píxel) --- */
   const loadImg = src => new Promise(res => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = src; });
   const isTarget = n => n.closest && (n.closest('.cart3d') || n.closest('.nav-arrow'));
+  /* Copia exacta del cartucho en su giro: proyecta cada cara, lámina y sombra con las mismas matrices y perspectiva que la web.
+     Así cada pieza es idéntica al cartucho real y, al encajar, no cambia de imagen. */
+  async function drawCart(x, dpr, cart) {
+    const sp = $('.spin', cart), css = getComputedStyle(cart), P = parseFloat(css.perspective) || 700, W = parseFloat(css.width), H = parseFloat(css.height), b = cart.getBoundingClientRect();
+    const mat = v => new DOMMatrix(!v || v === 'none' ? undefined : v), S = mat(getComputedStyle(sp).transform), ox = b.left + b.width / 2, oy = b.top + b.height / 2;
+    const draw = [];
+    for (const n of sp.children) {
+      const cs = getComputedStyle(n); if (cs.display === 'none') continue;
+      const w = parseFloat(cs.width), h = parseFloat(cs.height), M = mat(cs.transform), cx = n.offsetLeft + w / 2 - W / 2, cy = n.offsetTop + h / 2 - H / 2;
+      const T = S.multiply(new DOMMatrix().translate(cx, cy)).multiply(M);
+      const at = (u, v) => { const X = (u - 0.5) * w, Y = (v - 0.5) * h, z = T.m13 * X + T.m23 * Y + T.m43, k = P / (P - z); return [(ox + (T.m11 * X + T.m21 * Y + T.m41) * k) * dpr, (oy + (T.m12 * X + T.m22 * Y + T.m42) * k) * dpr]; };
+      const [p, q, r] = [at(0, 0), at(1, 0), at(0, 1)], facing = (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]) > 0;
+      const face = n.classList.contains('face'), shadow = n.classList.contains('cart-shadow');
+      if (face && !facing) continue;
+      draw.push({ n, cs, w, h, at, face, shadow, z: T.m43 });
+    }
+    draw.sort((a, c) => c.shadow - a.shadow || a.z - c.z);
+    const tex = (im, w, h, tint, dark) => {
+      const o = document.createElement('canvas'); o.width = Math.max(1, Math.round(w * dpr)); o.height = Math.max(1, Math.round(h * dpr));
+      const c = o.getContext('2d', { willReadFrequently: true }); c.imageSmoothingQuality = 'high'; c.drawImage(im, 0, 0, o.width, o.height);
+      if (tint || dark) { c.globalCompositeOperation = 'source-atop'; c.fillStyle = tint || `rgba(0,0,0,${dark})`; c.fillRect(0, 0, o.width, o.height); }
+      return o;
+    };
+    // malla de triángulos (cada uno se pasa medio píxel del siguiente para que no queden juntas)
+    const mesh = (o, at, N) => {
+      const tri = (A, B, C, a, c, e) => {                      // a, c, e: puntos en pantalla · A, B, C: en la textura
+        const D = (B[0] - A[0]) * (C[1] - A[1]) - (C[0] - A[0]) * (B[1] - A[1]);
+        const f = i => [((c[i] - a[i]) * (C[1] - A[1]) - (e[i] - a[i]) * (B[1] - A[1])) / D, ((e[i] - a[i]) * (B[0] - A[0]) - (c[i] - a[i]) * (C[0] - A[0])) / D];
+        const [m, k] = f(0), [l, t] = f(1), gx = (a[0] + c[0] + e[0]) / 3, gy = (a[1] + c[1] + e[1]) / 3;
+        x.save(); x.setTransform(1, 0, 0, 1, 0, 0); x.beginPath();
+        [a, c, e].forEach((p, i) => { const L = Math.hypot(p[0] - gx, p[1] - gy) || 1, X = p[0] + (p[0] - gx) / L * 1.2, Y = p[1] + (p[1] - gy) / L * 1.2; if (i) x.lineTo(X, Y); else x.moveTo(X, Y); });
+        x.clip(); x.setTransform(m, l, k, t, a[0] - m * A[0] - k * A[1], a[1] - l * A[0] - t * A[1]); x.drawImage(o, 0, 0); x.restore();
+      };
+      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+        const u = i / N, v = j / N, U = (i + 1) / N, V2 = (j + 1) / N, t = (a, c) => [a * o.width, c * o.height];
+        tri(t(u, v), t(U, v), t(u, V2), at(u, v), at(U, v), at(u, V2)); tri(t(U, V2), t(u, V2), t(U, v), at(U, V2), at(u, V2), at(U, v));
+      }
+    };
+    // la sombra es translúcida: se calcula píxel a píxel, sin solapes
+    const soft = (o, at) => {
+      const c = [at(0, 0), at(1, 0), at(1, 1), at(0, 1)], L = Math.floor(Math.min(...c.map(p => p[0]))), T = Math.floor(Math.min(...c.map(p => p[1]))), w = Math.ceil(Math.max(...c.map(p => p[0]))) - L, h = Math.ceil(Math.max(...c.map(p => p[1]))) - T;
+      if (w < 1 || h < 1 || w * h > 4e6) return;
+      const [a, q, r, e] = c, sx = a[0] - q[0] + r[0] - e[0], sy = a[1] - q[1] + r[1] - e[1], d1x = q[0] - r[0], d1y = q[1] - r[1], d2x = e[0] - r[0], d2y = e[1] - r[1], D = d1x * d2y - d2x * d1y; if (!D) return;
+      const g = (sx * d2y - d2x * sy) / D, k = (d1x * sy - sx * d1y) / D, m = new DOMMatrix([q[0] - a[0] + g * q[0], q[1] - a[1] + g * q[1], 0, g, e[0] - a[0] + k * e[0], e[1] - a[1] + k * e[1], 0, k, 0, 0, 1, 0, a[0], a[1], 0, 1]).inverse();
+      const src = o.getContext('2d').getImageData(0, 0, o.width, o.height).data, t = document.createElement('canvas'); t.width = w; t.height = h; const tc = t.getContext('2d'), out = tc.createImageData(w, h), Z = out.data;
+      for (let y = 0; y < h; y++) for (let X = 0; X < w; X++) {
+        const px = X + L + 0.5, py = y + T + 0.5, W2 = m.m14 * px + m.m24 * py + m.m44, u = (m.m11 * px + m.m21 * py + m.m41) / W2, v = (m.m12 * px + m.m22 * py + m.m42) / W2;
+        if (u < 0 || v < 0 || u >= 1 || v >= 1) continue;
+        const i = (Math.floor(v * o.height) * o.width + Math.floor(u * o.width)) * 4, z = (y * w + X) * 4; Z[z] = src[i]; Z[z + 1] = src[i + 1]; Z[z + 2] = src[i + 2]; Z[z + 3] = src[i + 3];
+      }
+      tc.putImageData(out, 0, 0); x.save(); x.setTransform(1, 0, 0, 1, 0, 0); x.drawImage(t, L, T); x.restore();
+    };
+    const mask = (css.getPropertyValue('--img').match(/url\(['"]?([^'")]+)/) || [])[1], body = mask && await loadImg(mask), sh = await loadImg('/assets/img/sombra-cartucho.webp?v=97dcfd32');
+    for (const e of draw) {
+      if (e.shadow) { if (sh) soft(tex(sh, e.w, e.h), e.at); }
+      else if (e.face) { if (e.n.naturalWidth) mesh(tex(e.n, e.w, e.h, null, 1 - (parseFloat((e.cs.filter.match(/brightness\(([\d.]+)/) || [])[1] ?? 1))), e.at, 8); }
+      else if (body) mesh(tex(body, e.w, e.h, e.cs.backgroundColor), e.at, 2);
+    }
+  }
+
   async function snapshotUI(W, H, dpr, bgOnly) {
     const cv = document.createElement('canvas'); cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
     const x = cv.getContext('2d', { willReadFrequently: true }); x.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1418,19 +1815,8 @@
         const cs = vis(n); if (!cs) continue;
         const r = n.getBoundingClientRect(); if (!r.width || !r.height) continue;
         if (n.tagName === 'svg' || n.closest('svg') || (bgOnly && isTarget(n))) continue;
-        if (n.classList.contains('slice')) {   // el canto del cartucho: su silueta en el gris de cada lámina
-          const u = (cs.getPropertyValue('--img') || getComputedStyle(n.closest('.cart3d')).getPropertyValue('--img')).match(/url\(['"]?([^'")]+)/), im = u && await loadImg(u[1]);
-          if (im) { const o = document.createElement('canvas'); o.width = Math.max(1, Math.ceil(r.width)); o.height = Math.max(1, Math.ceil(r.height)); const ox = o.getContext('2d'); ox.drawImage(im, 0, 0, o.width, o.height); ox.globalCompositeOperation = 'source-in'; ox.fillStyle = cs.backgroundColor; ox.fillRect(0, 0, o.width, o.height); x.drawImage(o, r.left, r.top, r.width, r.height); }
-          continue;
-        }
-        if (n.classList.contains('face')) {
-          const sp = n.closest('.spin'), m = sp && new DOMMatrix(getComputedStyle(sp).transform === 'none' ? undefined : getComputedStyle(sp).transform);
-          if (m && (m.m33 >= 0) !== n.classList.contains('front')) continue;
-        }
-        if (n.classList.contains('cart-shadow')) {
-          x.save(); const k = x.createRadialGradient(0, 0, 0, 0, 0, 1); k.addColorStop(0, `rgba(0,0,0,${.28 * +cs.opacity})`); k.addColorStop(1, 'rgba(0,0,0,0)');
-          x.translate(r.left + r.width / 2, r.top + r.height / 2); x.scale(r.width / 2, r.height / 2); x.fillStyle = k; x.beginPath(); x.arc(0, 0, 1, 0, Math.PI * 2); x.fill(); x.restore(); continue;
-        }
+        if (n.classList.contains('cart3d')) { await drawCart(x, dpr, n); continue; }
+        if (n.closest('.cart3d')) continue;
         if (n.tagName === 'IMG' || n.tagName === 'VIDEO' || n.tagName === 'CANVAS') { drawMedia(n, r); continue; }
         await drawBox(n, cs, r); drawText(n, cs);
       }
@@ -1439,6 +1825,16 @@
     const sh = el.shell.getBoundingClientRect(); if (sh.width && el.shell.complete) x.drawImage(el.shell, sh.left, sh.top, sh.width, sh.height);
     $$('.topbar a, .topbar button, .topbar span').forEach(n => { const cs = vis(n); if (cs && n.offsetParent !== null) drawText(n, cs); });
     return cv;
+  }
+
+  // la pantalla de arriba sin su fondo (transparente): al recomponerse, las piezas que vuelan no tapan en blanco lo que ya está en su sitio
+  function inkOnly(R, g) {
+    const d = g.dpr, x0 = Math.max(0, Math.floor(g.fL * d)), y0 = Math.max(0, Math.floor(g.fT * d)), w = Math.min(R.snap.width, Math.ceil(g.fR * d)) - x0, h = Math.min(R.snap.height, Math.ceil(g.fB * d)) - y0;
+    const cv = document.createElement('canvas'); cv.width = R.snap.width; cv.height = R.snap.height;
+    if (w < 1 || h < 1) return cv;
+    const x = cv.getContext('2d'), im = R.snap.getContext('2d').getImageData(x0, y0, w, h), a = im.data, b = R.bg.getContext('2d').getImageData(x0, y0, w, h).data;
+    for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) < 3 && Math.abs(a[i + 1] - b[i + 1]) < 3 && Math.abs(a[i + 2] - b[i + 2]) < 3) a[i + 3] = 0;
+    x.putImageData(im, x0, y0); return cv;
   }
 
   async function build() {
@@ -1471,6 +1867,7 @@
     // pantalla de arriba: el fondo se queda; solo se rompen el cartucho, su sombra y las flechas
     R.bg = null;
     if (R.topOnly) { R.bg = await snapshotUI(W, H, dpr, true); if (rompe !== R) return; R.bgD = R.bg.getContext('2d').getImageData(0, 0, R.bg.width, R.bg.height).data; }
+    R.ink = R.bg ? inkOnly(R, g) : null;
     // rejilla de sólidos: una celda es interfaz si la copia tiene algo pintado ahí
     const sol = new Uint8Array(g.cols * g.rows); let total = 0;
     for (let j = 0; j < g.rows; j++) for (let i = 0; i < g.cols; i++) {
@@ -1669,6 +2066,7 @@
     const R = rompe; if (!R || R.phase === 'rebuild') return;
     if (!R.cells || !R.cells.length || !R.snap) { then(); return; }
     const from = new Map(R.parts.filter(p => p.i != null).map(p => [p.j * 100000 + p.i, p]));
+    if (R.phase !== 'end') R.endAt = performance.now();
     R.phase = 'rebuild'; R.ball = null; R.lost = false; R.winText = null; R.parts = []; R.pile = {}; hideMsg();
     const g = R.geo, now = performance.now(), n = R.cells.length;
     R.rise = R.cells.map(([i, j]) => { const p = from.get(j * 100000 + i);
@@ -1758,6 +2156,10 @@
         x.drawImage(R.snap, X * d, y * d, w * d, h * d, (X + (Math.random() - 0.5) * g.c * 4) * d, y * d, w * d, h * d);
       }
     }
+    if (R.rise) for (const q of R.rise) if (!q.done && now - q.t0 >= q.dur) {
+      q.done = true; const l = Math.round(q.i * g.c * d), u = Math.round(q.j * g.c * d);
+      R.dx.save(); R.dx.setTransform(1, 0, 0, 1, 0, 0); R.dx.clearRect(l, u, Math.round((q.i + 1) * g.c * d) - l, Math.round((q.j + 1) * g.c * d) - u); R.dx.restore();
+    }
     x.drawImage(R.dmg, 0, 0);
     if (g.scr) { x.save(); x.beginPath(); g.scr.forEach(s => x.rect(s.left * d, s.top * d, s.width * d, s.height * d)); x.clip(); }
     x.setTransform(d, 0, 0, d, 0, 0);
@@ -1785,7 +2187,7 @@
     // barra y pelota (entran desde abajo)
     const k0 = R.intro ? Math.min(1, (now - R.intro) / 380) : 0, e = 1 - Math.pow(1 - k0, 3);
     // al terminar, la barra se retira hacia abajo
-    const out = R.phase === 'end' ? Math.min(1, (now - R.endAt) / 350) : 0;
+    const out = R.phase === 'end' || R.phase === 'rebuild' ? Math.min(1, (now - R.endAt) / 350) : 0;
     const py = g.padY + Math.max(1 - e, out) * (g.fB - g.padY + 20);
     x.fillStyle = R.v === 1 ? (g.scr ? '#b4b4b4' : '#161616') : '#98a641';
     if (R.v === 1) { x.beginPath(); x.roundRect(R.px - g.padW / 2, py - g.padH / 2, g.padW, g.padH, g.padH / 2); x.fill(); }
@@ -1801,13 +2203,12 @@
       }
     }
     if (R.rise) {
-      const c = g.c;
+      const c = g.c, src = R.ink || R.snap;
       for (const q of R.rise) {
-        const k = (now - q.t0) / q.dur; if (k < 0) continue;
-        if (k >= 1) { if (!q.done) { q.done = true; R.dx.clearRect(q.i * c - 0.5, q.j * c - 0.5, c + 1, c + 1); } continue; }
+        const k = (now - q.t0) / q.dur; if (k < 0 || q.done) continue;
         const ey = 1 - Math.pow(1 - k, 3), ex = 1 - Math.pow(1 - k, 2), y = q.y0 + (q.j * c - q.y0) * ey, xx = q.x0 + (q.i * c - q.x0) * ex, rot = q.r0 * (1 - ey);
         x.globalAlpha = q.a0 ? 1 : Math.min(1, k * 3.5);   // aparecen dentro de la pantalla, desde el fondo, y suben a su sitio
-        x.save(); x.translate(xx + c / 2, y + c / 2); x.rotate(rot); x.drawImage(R.snap, q.i * c * d, q.j * c * d, c * d, c * d, -c / 2, -c / 2, c, c); x.restore();
+        x.save(); x.translate(xx + c / 2, y + c / 2); x.rotate(rot); x.drawImage(src, q.i * c * d, q.j * c * d, c * d, c * d, -c / 2, -c / 2, c, c); x.restore();
         x.globalAlpha = 1;
       }
     }
@@ -1860,6 +2261,7 @@
     b.classList.add('pressed'); clearTimeout(b._t); b._t = setTimeout(() => b.classList.remove('pressed'), 150);
   }
   function press(k) {
+    if (slide) return;
     if (state.busy) { skipInsert(); return; }
     secretFeed(k);
     if (el.viewer.open) {
@@ -1878,7 +2280,7 @@
         const d = k === 'left' ? -1 : 1;
         if (r === 'home') moveCarousel(d);
         else if (r === 'ideas') selectSlot(state.libSel + d);
-        else if (r === 'idea') { const i = P.findIndex(p => p.id === state.route.id); go(`/idea/${P[(i + d + P.length) % P.length].id}/`, { sound: 'move' }); }
+        else if (r === 'idea') $(`[data-pz="${d}"]`, el.top)?.click();        // la cruceta hace lo mismo que las flechas de la pantalla
         break;
       }
       case 'up': case 'down': {
@@ -1972,7 +2374,7 @@
   const stylus = (() => {
     const api = { attach() {}, hide() {}, frame() {} };
     if (!finePointer()) return api;
-    const SP = { src: '/assets/img/stylus-real.webp', size: 1100, tip: 60, length: 1193.6, ratio: 87.5 / 133 };
+    const SP = { src: '/assets/img/stylus-real.webp?v=e433a598', size: 1100, tip: 60, length: 1193.6, ratio: 87.5 / 133 };
     const pen = new Image(); pen.src = SP.src; pen.alt = ''; pen.className = 'stylus off'; pen.setAttribute('aria-hidden', 'true'); pen.decoding = 'async';
     document.body.appendChild(pen);
     document.documentElement.classList.add('custom-cursor');
@@ -2064,7 +2466,7 @@
     if (prefetched) return; prefetched = true;
     // los vídeos del estuche, cuando la intro ya ha terminado (no compiten con ella)
     const warmLater = () => state.introDone ? warmCase() : setTimeout(warmLater, 800); warmLater();
-    const list = ['/assets/img/estuche-abierto.webp', '/assets/img/estuche-cerrado.webp', SHELL.vert.src, '/assets/cart/_back.webp', ...carts().map(c => c.cart)];
+    const list = ['/assets/img/estuche-abierto.webp?v=72b5f6cf', '/assets/img/estuche-cerrado.webp?v=726155d5', SHELL.vert.src, '/assets/cart/_back.webp?v=fc864844', ...carts().map(c => c.cart)];
     const run = () => { list.forEach((src, i) => setTimeout(() => { const im = new Image(); im.decoding = 'async'; im.src = src; }, i * 80)); };
     if (window.requestIdleCallback) requestIdleCallback(run, { timeout: 4000 }); else setTimeout(run, 2000);
   }
@@ -2077,48 +2479,21 @@
   const VID_DS = { l: 0.2239, t: 0.0630, w: 0.5605, h: 0.9173, vw: 1864, vh: 1112 };
   /* Coloca el vídeo de modo que su último fotograma caiga exactamente sobre la DS de la web:
      al terminar no se mueve nada, solo cambia el interior de las pantallas. */
+  /* Dos versiones independientes: la horizontal (ordenador) y la vertical (móvil), compuesta aparte.
+     La vertical (864×1920) termina en la foto de la DS del móvil a ancho completo, con su borde superior a 160 px. */
+  const VID_M = { vw: 864, vh: 1920, top: 160 };
+  const introTall = isMobile();
   function alignIntro() {
     const v = el.introVideo; if (!v || !el.intro || el.intro.hidden) return false;
-    if (alignIntro.anim) { alignIntro.anim.cancel(); alignIntro.anim = null; }
     const crop = el.ds.classList.contains('crop');
-    if (el.ds.hidden || (el.ds.classList.contains('v') && !crop)) { v.classList.remove('aligned'); v.removeAttribute('style'); return false; }
+    if (el.ds.hidden || (el.ds.classList.contains('v') && !crop) || crop !== introTall) { v.classList.remove('aligned'); v.removeAttribute('style'); return false; }
     const R = el.ds.getBoundingClientRect();
     let w, h, l, tp;
-    if (crop) {
-      // móvil vertical: la DS del vídeo se acerca hasta que su pantalla de arriba coincide con la de la DS vertical
-      const Wd = 0.775 * R.width / 0.402, Hd = Wd * 990 / 1014;
-      const dl = R.left + 0.5005 * R.width - 0.493 * Wd, dt = R.top + 0.231 * R.height - 0.224 * Hd;
-      w = Wd / VID_DS.w; h = w * VID_DS.vh / VID_DS.vw; l = dl - VID_DS.l * w; tp = dt - VID_DS.t * h;
-    } else { w = R.width / VID_DS.w; h = w * VID_DS.vh / VID_DS.vw; l = R.left - VID_DS.l * w; tp = R.top - VID_DS.t * h; }
-    // posición de partida: en el móvil vertical, el vídeo cubre TODA la pantalla (sus bordes quedan fuera: nunca se ve un corte),
-    // centrado en la DS; en el resto, el vídeo completo, centrado y sin cortar
-    let fw, fh, fl, ft;
-    if (crop) {
-      fh = innerHeight; fw = fh * VID_DS.vw / VID_DS.vh;
-      if (fw < innerWidth) { fw = innerWidth; fh = fw * VID_DS.vh / VID_DS.vw; }
-      fl = Math.min(0, Math.max(innerWidth - fw, innerWidth / 2 - (VID_DS.l + VID_DS.w / 2) * fw)); ft = (innerHeight - fh) / 2;
-    } else { fw = Math.min(innerWidth, innerHeight * VID_DS.vw / VID_DS.vh); fh = fw * VID_DS.vh / VID_DS.vw; fl = (innerWidth - fw) / 2; ft = (innerHeight - fh) / 2; }
-    const fits = !crop && l >= -1 && tp >= -1 && l + w <= innerWidth + 1 && tp + h <= innerHeight + 1;
-    if (fits) { Object.assign(v.style, { left: l + 'px', top: tp + 'px', width: w + 'px', height: h + 'px', transformOrigin: '0 0', transform: '' }); v.classList.add('aligned'); return true; }
-    Object.assign(v.style, { left: fl + 'px', top: ft + 'px', width: fw + 'px', height: fh + 'px', transformOrigin: '0 0', transform: '' });
+    if (crop) { w = R.width; h = w * VID_M.vh / VID_M.vw; l = R.left; tp = R.top - w * VID_M.top / VID_M.vw; }
+    else { w = R.width / VID_DS.w; h = w * VID_DS.vh / VID_DS.vw; l = R.left - VID_DS.l * w; tp = R.top - VID_DS.t * h; }
+    Object.assign(v.style, { left: l + 'px', top: tp + 'px', width: w + 'px', height: h + 'px' });
     v.classList.add('aligned');
-    // y solo si la animación funciona de verdad, se acerca en el último segundo y medio hasta encajar con la DS
-    // (si el móvil tiene «reducir movimiento» o el navegador no anima, se queda entero: nunca se corta)
-    if (reduced() || !v.animate) return true;
-    const to = `translate(${l - fl}px, ${tp - ft}px) scale(${w / fw})`;
-    if (v.ended) { v.style.transform = to; return true; }
-    const d = v.duration || 5.04, startAt = Math.max(0, d - 1.8), total = (startAt + 1.5) * 1000;
-    const anim = v.animate([{ transform: 'none', easing: 'linear' }, { transform: 'none', offset: startAt * 1000 / total, easing: 'cubic-bezier(.45,0,.55,1)' }, { transform: to }], { duration: total, fill: 'forwards' });
-    anim.currentTime = Math.min(total, v.currentTime * 1000);
-    if (v.paused) anim.pause();
-    alignIntro.anim = anim;
     return true;
-  }
-  // la aproximación sigue al vídeo: si se para o se retrasa, se para con él
-  function syncIntroAnim() {
-    const v = el.introVideo, a = alignIntro.anim; if (!v || !a) return;
-    a.currentTime = Math.min(a.effect.getTiming().duration, v.currentTime * 1000);
-    if (v.paused) a.pause(); else a.play();
   }
   addEventListener('resize', () => { if (el.intro && !el.intro.hidden) alignIntro(); });
   let introWatch = 0;
@@ -2141,22 +2516,8 @@
     document.body.classList.remove('in-intro');
     setTimeout(() => { intro.hidden = true; v.pause(); v.removeAttribute('src'); v.load(); }, 700);
   }
-  /* Móvil vertical: la DS de la interfaz aparece exactamente sobre la DS del vídeo (misma pantalla de arriba)
-     y crece hasta su sitio. Es una imagen completa: nunca se ve el borde del vídeo. */
-  function growFromVideo(v) {
-    const vr = v.getBoundingClientRect(), ds = el.ds.getBoundingClientRect(), ui = el.top.getBoundingClientRect();
-    const db = { l: vr.left + VID_DS.l * vr.width, t: vr.top + VID_DS.t * vr.height, w: VID_DS.w * vr.width, h: VID_DS.h * vr.height };
-    const vs = { l: db.l + 0.292 * db.w, t: db.t + 0.078 * db.h, w: 0.402 * db.w };       // pantalla de arriba de la DS del vídeo
-    const s = vs.w / ui.width;
-    el.ds.style.transformOrigin = `${ui.left - ds.left}px ${ui.top - ds.top}px`;
-    el.ds.animate([
-      { transform: `translate(${vs.l - ui.left}px, ${vs.t - ui.top}px) scale(${s})`, opacity: 0 },
-      { transform: `translate(${vs.l - ui.left}px, ${vs.t - ui.top}px) scale(${s})`, opacity: 1, offset: 0.3 },
-      { transform: 'none', opacity: 1 }
-    ], { duration: 1100, easing: 'cubic-bezier(.5,0,.2,1)' });
-  }
-  // en el móvil, la misma intro más ligera (1,4 MB en vez de 2,5): arranca antes con datos móviles
-  const INTRO_SRC = (isMobile() ? '/assets/video/opening-m.mp4' : '/assets/video/opening.mp4') + '#t=0.001';
+  const INTRO_SRC = (introTall ? '/assets/video/intro-vertical.mp4?v=5fefc300' : '/assets/video/intro-horizontal.mp4?v=46452220') + '#t=0.001';
+  const INTRO_POSTER = introTall ? '/assets/img/intro-poster-vertical.webp?v=b64ebe4b' : '/assets/img/intro-poster.webp?v=34749392';
   /* «Pulsa para encender»: la DS espera en su funda (primer fotograma del vídeo) hasta que la persona toca.
      Ese toque es lo que permite al navegador reproducir el sonido de apertura. */
   function armIntro() {
@@ -2173,7 +2534,7 @@
       userGesture = true; audio();
       // desbloquea el sonido dentro del propio gesto (Safari lo exige) y lo deja listo para la campana
       if (soundOn) {
-        startup.src = '/assets/audio/startup.mp3'; startup.muted = true;
+        startup.src = '/assets/audio/startup.mp3?v=c246e3be'; startup.muted = true;
         const pr = startup.play(); const back = () => { startup.pause(); startup.muted = false; startup.currentTime = C.sound.chime.from; };
         if (pr && pr.then) pr.then(back, () => { startup.muted = false; }); else back();
       }
@@ -2196,9 +2557,7 @@
       if (src) v.src = src;
       const go = () => {
         v.addEventListener('error', () => finishIntro(false), { once: true });
-        v.addEventListener('ended', () => setTimeout(() => finishIntro(true), 350), { once: true });
-        v.addEventListener('playing', syncIntroAnim);
-        ['pause', 'waiting', 'seeked'].forEach(ev => v.addEventListener(ev, syncIntroAnim));
+        v.addEventListener('ended', () => setTimeout(() => finishIntro(true), 60), { once: true });
         // red de seguridad: si aun así se quedara parado mucho rato, entra al portfolio
         let lastT = -1, still = 0;
         const guard = setInterval(() => {
@@ -2210,7 +2569,7 @@
         const ch = C.sound.chime; let rang = false;
         v.addEventListener('timeupdate', () => {
           if (rang || !soundOn || v.currentTime < ch.atVideoSecond) return; rang = true;
-          if (!startup.getAttribute('src')) startup.src = '/assets/audio/startup.mp3';
+          if (!startup.getAttribute('src')) startup.src = '/assets/audio/startup.mp3?v=c246e3be';
           startup.muted = false; startup.currentTime = ch.from;
           startup.play().catch(() => {});
           const stop = () => { if (startup.currentTime >= ch.to) { startup.pause(); startup.removeEventListener('timeupdate', stop); } };
@@ -2267,7 +2626,7 @@
     render();                                   // el menú se carga detrás del vídeo: al terminar no hay esperas ni saltos
     el.intro.insertAdjacentHTML('beforeend', `<button type="button" class="intro-skip">${esc(t('skipIntro'))}</button>`);
     $('.intro-skip', el.intro).addEventListener('click', () => finishIntro(false));
-    el.introVideo.poster = '/assets/img/intro-poster.webp';   // tu frame del PSD mientras carga
+    el.introVideo.poster = INTRO_POSTER;   // tu frame del PSD mientras carga
     rotateGate(() => startIntro());             // la intro arranca sola (en vertical, primero invita a girar)
   }
 

@@ -76,7 +76,7 @@ body.v-mode .topbar { background: linear-gradient(#fff 70%, rgba(255,255,255,0))
 /* texto interactivo pulsado o seleccionado → verde lima de la DS */
 .tb-btn[aria-current], .tb-home[aria-current], .tb-btn:active, .tb-home:active,
 .lang button[aria-pressed="true"], .lang button:active, .sound:active,
-.scr-nav a:active, .scr-foot button:active, .lib-back:active, .viewer-close:active, .viewer-tools button:active,
+.scr-nav a:active, .scr-foot button:active, .tb-back:active, .viewer-tools button:active,
 .v-arrow:active, .ext-link a:active, .rot-small:active, .intro-skip:active, .note a:active { color: var(--lime) !important; }
 .lang { display: flex; gap: .4em; align-items: center; color: var(--ink-soft); }
 .lang button { padding: 8px 3px; color: var(--ink-soft); }
@@ -140,7 +140,7 @@ body.gated .intro-start { visibility: hidden; }
 .screen { position: absolute; z-index: 1; overflow: hidden; container-type: size; background: #fff center / 100% 100% no-repeat; }
 .screen--top    { left: 29.2%; top: 7.8%;  width: 40.2%; height: 29.2%; background: #fcfcfc; }   /* pantalla de arriba: blanco liso, sin cuadrícula (Sofía, dic 2026) */
 .scr.ui::before { display: none; }   /* sin rayado: pantallas de las ideas en blanco liso */
-.screen--bottom { left: 29.0%; top: 53.4%; width: 40.7%; height: 31.4%; background-image: url('../assets/img/fondo-bottom.webp'); }
+.screen--bottom { left: 29.0%; top: 53.4%; width: 40.7%; height: 31.4%; background-image: url('../assets/img/fondo-bottom.webp?v=de8cd8aa'); }
 /* cristal hundido dentro de la carcasa: sombra interior muy suave */
 .screen::after {
   content: ''; position: absolute; inset: 0; z-index: 6; pointer-events: none;
@@ -184,14 +184,13 @@ body.gated .intro-start { visibility: hidden; }
 .media-box iframe { background: #000; border: 0; }
 /* el vídeo ocupa exactamente su proporción (16:9): sin bandas ni bordes negros dentro de la pantalla */
 .media-box > video { inset: auto; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(100cqw, 100cqh * 16 / 9); height: auto; aspect-ratio: 16 / 9; object-fit: contain; background: transparent; border: 0; }
+.media-box > iframe { inset: auto; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(100cqw, 100cqh * 16 / 9); height: auto; aspect-ratio: 16 / 9; }
 .poster-btn { display: block; position: relative; }
 /* icono minimal «ampliar» (arriba a la izquierda de la imagen) */
 /* icono «ampliar»: PNG discreto sin fondo, sobre la esquina de la imagen */
 .zoom-ico { position: absolute; left: 6px; top: 6px; z-index: 2; width: 18px; height: 18px; opacity: .9; pointer-events: none; }
-.dire-ico .zoom-ico { left: 6px; top: 6px; }
 .poster-btn img.zoom-ico { width: 18px; height: 18px; object-fit: fill; }
-.dire-ico { position: absolute; z-index: 3; pointer-events: none; }
-.dire-top .scr-nav { z-index: 4; }
+.media-box > .poster-btn.conjunto { inset: auto; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(100cqw, 100cqh * 944 / 675); height: auto; aspect-ratio: 944 / 675; }
 .poster-btn img { width: 100%; height: 100%; object-fit: contain; transition: filter .2s; }
 /* las piezas de campaña nunca cambian de color al pasar por encima */
 .play-badge {
@@ -259,23 +258,25 @@ body.gated .intro-start { visibility: hidden; }
 .scr-profile .about { margin: auto 0; text-align: left; font-size: var(--read); line-height: var(--read-lh); padding: 0 1cqw; }
 
 /* ---- menú principal ---- */
-.btn-face { position: absolute; z-index: 1; pointer-events: none; background-image: url('../assets/img/menu-base.png'); background-repeat: no-repeat; transition: transform .07s ease-out, filter .07s, box-shadow .07s; }
-.btn-label { position: absolute; top: 50%; transform: translate(-50%, -52%); white-space: nowrap; font-size: 7.3cqh; color: #141414; -webkit-font-smoothing: none; }
-.btn-face.down { transform: translateY(.7cqh) scale(.985); filter: brightness(.88) contrast(1.06); box-shadow: inset 0 1.4cqh 2.2cqh -1cqh rgba(0,0,0,.45); }
-.selframe { position: absolute; z-index: 2; pointer-events: none; transition: left .08s, top .08s, width .08s, height .08s; }
-.selframe i { position: absolute; width: 3.6cqw; height: 4.8cqh; border: 0 solid var(--navy); }
-.selframe i:nth-child(1) { left: 0; top: 0; border-left-width: 1.05cqw; border-top-width: 1.35cqh; }
-.selframe i:nth-child(2) { right: 0; top: 0; border-right-width: 1.05cqw; border-top-width: 1.35cqh; }
-.selframe i:nth-child(3) { left: 0; bottom: 0; border-left-width: 1.05cqw; border-bottom-width: 1.35cqh; }
-.selframe i:nth-child(4) { right: 0; bottom: 0; border-right-width: 1.05cqw; border-bottom-width: 1.35cqh; }
+/* dibujado píxel a píxel en un solo lienzo (PXM en app.js); los botones son solo la zona que se pulsa */
+.px-bg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; image-rendering: pixelated; pointer-events: none; }
+.px-menu .px-btn, .px-menu .px-btn:focus-visible { outline: none; }   /* el foco se ve con el marco azul */
+.red { position: absolute; z-index: 4; }
 
 /* ---- carrusel de cartuchos ---- */
 .scr-carousel { padding: 0; }
 .carousel { position: absolute; inset: 0; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; }
 .cart-link { position: relative; display: grid; place-items: center; height: 100%; }
 .cart-link > .cart3d { grid-area: 1 / 1; }
-.nav-arrow { justify-self: center; padding: 8cqh 4.5cqw; }
-.nav-arrow img { width: 6.25cqw; height: auto; display: block; animation: arrow-blink 1.1s steps(1) infinite; }
+.nav-arrow { padding: 9cqh 5.5cqw; }
+/* el canto exterior de cada flecha cae justo donde empiezan y terminan los botones Ideas y Minijuego de la pantalla de abajo */
+.carousel { --fl: 12.62cqw; --fr: 11.88cqw; }
+.ds.crop .carousel { --fl: 12.67cqw; --fr: 12.18cqw; }
+.nav-arrow[data-car="-1"] { justify-self: start; margin-left: calc(var(--fl) - 5.5cqw); }
+.nav-arrow[data-car="1"] { justify-self: end; margin-right: calc(var(--fr) - 5.5cqw); }
+/* el cartucho, un pelín por encima del centro: con su sombra debajo, el conjunto se ve en medio de la pantalla */
+.cart-link > .cart3d { translate: 0 -2cqh; }
+.nav-arrow img { width: 4.2cqw; height: auto; display: block; animation: arrow-blink 1.1s steps(1) infinite; }
 .nav-arrow:hover img, .nav-arrow:focus-visible img { animation: none; }
 .nav-arrow.hit img { animation: arrow-hit .18s ease-out; }
 @keyframes arrow-blink { 55% { opacity: .15; } }
@@ -284,7 +285,7 @@ body.gated .intro-start { visibility: hidden; }
 .cart-name.show { opacity: 1; }
 
 /* Cartucho 3D macizo: frente, trasera y láminas con la silueta exacta → sin juntas ni huecos */
-.cart3d { --ch: 50cqh; position: relative; display: block; height: var(--ch); aspect-ratio: 520 / 562; perspective: 700px; container-type: size; }
+.cart3d { --ch: 45cqh; position: relative; display: block; height: var(--ch); aspect-ratio: 520 / 562; perspective: 700px; container-type: size; }
 .cart3d .spin { position: absolute; inset: 0; transform-style: preserve-3d; transform: rotateX(-7deg); }
 .cart3d .spin.spinning { animation: cart-spin 7s linear infinite; }
 .cart3d .face { position: absolute; inset: 0; width: 100%; height: 100%; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
@@ -297,15 +298,15 @@ body.gated .intro-start { visibility: hidden; }
 }
 .cart3d .spinning .front { animation: face-light 7s linear infinite; }
 .cart3d .spinning .back { animation: back-light 7s linear infinite; }
-.cart-shadow { position: absolute; left: 12%; right: 12%; bottom: -19%; height: 8%; border-radius: 50%; background: radial-gradient(closest-side, rgba(0,0,0,.28), rgba(0,0,0,0)); animation: shadow-spin 7s linear infinite; }
+/* sombra en el suelo, dentro del giro: tiene la huella real del cartucho y gira con él (ancha de frente, estrecha de canto) */
+.cart-shadow { position: absolute; left: -22.7%; width: 145.4%; top: 50%; height: 73cqh; margin-top: -36.5cqh; background: url('../assets/img/sombra-cartucho.webp?v=97dcfd32') center / 100% 100% no-repeat; transform: translateY(63cqh) rotateX(90deg); pointer-events: none; }
 .fly-cart .cart-shadow { display: none; }
-.cart-link:hover .spin.spinning, .cart-link:hover .face, .cart-link:hover .cart-shadow, .cart-link:focus-visible .spin.spinning { animation-play-state: paused; }
+.cart-link:hover .spin.spinning, .cart-link:hover .face, .cart-link:focus-visible .spin.spinning { animation-play-state: paused; }
 @keyframes cart-spin { from { transform: rotateX(-7deg) rotateY(0deg); } to { transform: rotateX(-7deg) rotateY(360deg); } }
 @keyframes face-light { 0%, 100% { filter: brightness(1); } 25%, 75% { filter: brightness(.7); } }
 @keyframes back-light { 0%, 100% { filter: brightness(.6); } 50% { filter: brightness(1); } }
-@keyframes shadow-spin { 0%, 50%, 100% { transform: scaleX(1); } 25%, 75% { transform: scaleX(.22); } }
 @media (prefers-reduced-motion: reduce) {
-  .cart3d .spin.spinning, .cart3d .spinning .face, .cart-shadow, .nav-arrow img, .rot-phone, .rot-continue img, .soon, .chat-hand, .scroll-hint::after { animation: none !important; }
+  .cart3d .spin.spinning, .cart3d .spinning .face, .nav-arrow img, .rot-phone, .rot-continue img, .soon, .scroll-hint::after { animation: none !important; }
 }
 
 /* ---- Usuario: ficha de jugadora DS ---- */
@@ -324,28 +325,30 @@ body.gated .intro-start { visibility: hidden; }
 
 /* ---- Chat (PictoChat) ---- */
 .scr-chat { padding: 5.5cqh 6cqw; }
-.chat-top { position: absolute; left: 14.5%; top: 20.4%; width: 68.5%; height: auto; aspect-ratio: 528 / 306; display: block; z-index: 1; }
-.chat-bubbles { width: 100%; height: 100%; object-fit: fill; }
-/* una sola mano: la de la imagen se ha borrado y esta ocupa su sitio exacto */
-.chat-hand { position: absolute; left: 44.13%; top: 62.42%; width: 11.74%; height: auto; animation: hand-tap .9s steps(1) infinite; }
-@keyframes hand-tap { 50% { transform: translate(-26%, -15%); } }
+/* Contacto, pantalla de arriba: el menú de inicio con LinkedIn e Instagram (mismos rectángulos y mismo marco de selección) */
+.redes { position: absolute; inset: 0; z-index: 2; }
+/* voz de «Sobre mí» */
+.boca { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.boca path { fill: #2a1210; }
+.voz { display: inline-flex; padding: 8px; margin: -8px; color: var(--ink); }
+.voz:hover, .voz:focus-visible { color: #000; }
+.tal-cual { text-transform: none; }
 .pc-line { display: flex; align-items: center; text-decoration: none; }
 .pc-line:hover, .pc-line:focus-visible { box-shadow: inset 0 0 0 2px rgba(0, 0, 111, .55); background: rgba(184, 184, 240, .18); outline: none; }
 .pc-text { color: transparent; font-size: 5.5cqh; white-space: nowrap; overflow: hidden; width: 100%; user-select: text; -webkit-user-select: text; }
 .pc-text::selection { background: rgba(42, 91, 215, .3); color: transparent; }
 /* pestaña encajada en la esquina inferior derecha del cuadro, como tu pestaña «Contacto» arriba a la izquierda */
-.pc-copy { position: absolute; z-index: 5; right: calc(3.25% + 1px); bottom: calc(100% - 50.9%); background: #b8b8f0; color: #00006f; border: 1px solid #00006f; border-right: 0; border-bottom: 0; border-radius: 4px 0 0 0; font-size: var(--ui-scr); line-height: var(--ds-s); padding: 5px 10px 4px;
   /* en pantallas pequeñas (móvil apaisado) la pestaña se queda dentro del cuadro sin tapar el email */
 }
-@container (max-width: 300px) { .pc-copy { font-size: 11px; line-height: 12px; padding: 3px 6px 2px; } }
-.pc-copy { text-transform: none; -webkit-font-smoothing: none; }
-.pc-copy:hover, .pc-copy.ok { background: #00006f; color: #fff; }
 
 /* ================= Botones físicos: recorte de tu foto que se hunde al pulsar ================= */
 .hw-layer { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
 /* premios en pegatina sobre la tapa (tus diseños) */
 .stickers { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
 .stickers img { position: absolute; max-width: none; filter: drop-shadow(0 1px 1px rgba(0,0,0,.18)); animation: sticker-in .35s cubic-bezier(.2,.8,.3,1.2) var(--d, 0ms) both; }
+/* tus pegatinas se colocaron sobre la foto vertical de las ideas: esta caja las lleva al mismo punto de la DS de siempre */
+.stickers:not(.mini) { inset: auto; left: 4.603%; top: -1.524%; width: 89.35%; height: 103.64%; }
+.stickers.mini img { height: auto; rotate: var(--r); filter: drop-shadow(0 .5px .4px rgba(30,40,0,.45)) drop-shadow(0 1.5px 1.5px rgba(30,40,0,.22)); }
 @keyframes sticker-in { from { opacity: 0; transform: scale(1.06) rotate(-1.5deg); } }
 body.gb .stickers { filter: url(#gb-shell); }
 .hw-layer > * { pointer-events: auto; }
@@ -370,28 +373,27 @@ body.debug .dpad { outline: 1px dashed blue; }
 /* ================= Estuche de ideas ================= */
 /* el estuche abierto mide lo mismo que tu DS (≈ 1,05 × su ancho), para que la escala sea coherente */
 .library { width: min(98.7vw, calc((100dvh - var(--bar) - 44px) * 1014 / 990 * 1.05), 1155px, calc((100dvh - var(--bar) - 120px) * 1084 / 740)); display: flex; flex-direction: column; align-items: stretch; gap: 10px; }
-.lib-head { display: flex; justify-content: center; position: relative; z-index: 6; }
-.lib-back { font-size: var(--ui); text-decoration: none; text-transform: uppercase; padding: 8px 2px; -webkit-font-smoothing: none; }
-.lib-back:hover { color: var(--ink); }
 .case-rot { position: relative; width: 100%; aspect-ratio: 1084 / 740; container-type: size; }
 .case { position: absolute; inset: 0; }
 /* lienzo de tus imágenes y del vídeo (1180×920) colocado sobre la caja del estuche abierto (1084×740), con aire para la sombra */
 .case-media { position: absolute; left: -3.598%; top: -7.973%; width: 108.856%; height: 124.324%; pointer-events: none; }
+.case-media { z-index: 0; transition: transform 1.25s cubic-bezier(.5,0,.25,1); }
+.case.mid .case-media { transform: translateX(-22.7%); }
 .case-still, .case-anim { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; user-select: none; display: block; object-fit: fill; background: transparent; }
 /* el vídeo es opaco y su fondo ya es blanco puro: tapa por completo las fotos de debajo, sin transparencias */
 .case-anim { opacity: 0; z-index: 2; }
-.case.moving .case-anim.on ~ .case-still, .case-media:has(.case-anim.on) .case-still { visibility: hidden; }
+.case.moving .case-media:has(.case-anim.on) .case-still { visibility: hidden; }
 .case-anim.on { opacity: 1; }
 .still-open { visibility: hidden; }
 .case.opened .still-open { visibility: visible; }
 .case.opened .still-closed { visibility: hidden; }
 .case.closed { cursor: pointer; }
-.slots { position: absolute; inset: 0; }
+.slots { position: absolute; inset: 0; z-index: 1; }   /* siempre por encima del vídeo del estuche, que se queda en su último fotograma */
 .slot { position: absolute; width: 18.1%; aspect-ratio: 520 / 562; transition: transform .16s ease, filter .16s ease; filter: drop-shadow(0 1px 1px rgba(0,0,0,.45)); }
 .slot img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .case:not(.opened) .slot { opacity: 0; pointer-events: none; }
 .case.opened .slot { animation: cart-seat .32s cubic-bezier(.2,.8,.3,1.15) var(--d, 0ms) both; }
-.case.stowing .slot { animation: none; opacity: 0; transform: translateY(-4%) scale(1.02); transition: opacity .14s ease, transform .14s ease; pointer-events: none; }
+
 @keyframes cart-seat { from { opacity: 0; transform: translateY(-6%) scale(1.03); } }
 .slot:hover, .slot:focus-visible, .slot.sel { transform: translateY(-3.5%) scale(1.02); filter: drop-shadow(0 7px 6px rgba(0,0,0,.32)); z-index: 2; outline: none; }
 body.kbd .slot.sel::after { content: ''; position: absolute; inset: -4%; border: 2px solid var(--navy); border-radius: 4%; }
@@ -418,20 +420,18 @@ body.kbd .slot.sel::after { content: ''; position: absolute; inset: -4%; border:
 .viewer::backdrop { background: #fff; }
 .viewer[open] { animation: viewer-in .2s ease-out; }
 @keyframes viewer-in { from { opacity: 0; } }
-.viewer-bar { position: absolute; inset: 0 0 auto 0; z-index: 5; height: calc(52px + var(--safe-t)); padding: var(--safe-t) 16px 0; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; font-size: var(--ui); text-transform: uppercase; background: rgba(255,255,255,.94); -webkit-font-smoothing: none; }
-.viewer-close { justify-self: start; padding: 10px 6px; font-size: var(--ui); }
-.viewer-close:hover { color: var(--ink); }
-.viewer-count { justify-self: center; color: var(--ink-soft); text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 50vw; }
-.viewer-tools { justify-self: end; display: flex; gap: 6px; }
+.viewer-bar { position: absolute; inset: calc(var(--bar) + var(--safe-t)) 0 auto 0; z-index: 5; height: 44px; padding: 0 max(18px, env(safe-area-inset-right)) 0 max(18px, env(safe-area-inset-left)); display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); align-items: center; gap: 12px; font-size: var(--ui); text-transform: uppercase; background: rgba(255,255,255,.94); -webkit-font-smoothing: none; }
+.viewer-count { grid-area: 1 / 1; justify-self: start; text-transform: none; color: var(--ink-soft); text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.viewer-tools { grid-area: 1 / 3; justify-self: end; display: flex; gap: 6px; }
 .viewer-tools button { min-width: 36px; height: 34px; padding: 0 10px; font-size: var(--ui); }
 .viewer-tools button:hover { color: #000; }
 .viewer-tools button:disabled { opacity: .3; pointer-events: none; }
-.viewer-body { position: absolute; inset: calc(52px + var(--safe-t)) 0 0 0; overflow: auto; overscroll-behavior: contain; }
+.viewer-body { position: absolute; inset: calc(var(--bar) + 44px + var(--safe-t)) 0 0 0; overflow: auto; overscroll-behavior: contain; }
 .viewer[data-mode="video"] .viewer-body { display: grid; place-items: center; padding: 2vh 3vw calc(3vh + var(--safe-b)); }
-.viewer video.in-viewer { position: static; transform: none; width: min(94vw, calc((100dvh - 110px) * 16 / 9)); height: auto; aspect-ratio: 16 / 9; object-fit: contain; max-height: none; background: transparent; display: block; }
+.viewer video.in-viewer { position: static; transform: none; width: min(94vw, calc((100dvh - var(--bar) - 100px) * 16 / 9)); height: auto; aspect-ratio: 16 / 9; object-fit: contain; max-height: none; background: transparent; display: block; }
 /* a pantalla completa el vídeo se ve entero, nunca recortado */
 video:fullscreen, video:-webkit-full-screen { object-fit: contain !important; width: 100% !important; height: 100% !important; aspect-ratio: auto !important; transform: none !important; background: #000 !important; }
-.embed-big { position: relative; width: min(94vw, calc((100dvh - 110px) * 16 / 9)); aspect-ratio: 16 / 9; }
+.embed-big { position: relative; width: min(94vw, calc((100dvh - var(--bar) - 100px) * 16 / 9)); aspect-ratio: 16 / 9; }
 .embed-big iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #000; }
 .viewer[data-mode="single"] .viewer-body { overflow: hidden; }
 .zoom-stage { position: absolute; inset: 1.5vh 2vw calc(2vh + var(--safe-b)); overflow: hidden; touch-action: none; }
@@ -444,14 +444,14 @@ video:fullscreen, video:-webkit-full-screen { object-fit: contain !important; wi
 .v-arrow:hover { color: #000; }
 .v-prev { left: 12px; } .v-next { right: 12px; }
 .viewer .media-msg { position: absolute; left: 50%; top: 50%; bottom: auto; transform: translate(-50%, -50%); }
-/* galería: mismo aire entre piezas y en los bordes; filas equilibradas */
-.gallery { --g: clamp(14px, 2.4vw, 34px); width: min(1280px, 100%); margin: 0 auto; display: flex; flex-direction: column; gap: var(--g); padding: var(--g) var(--g) calc(var(--g) * 2 + var(--safe-b)); }
+/* galería: todas las filas comparten los mismos bordes izquierdo y derecho y el mismo aire.
+   El ancho del bloque sale del alto de la ventana (la pieza más alta mide 1,416 de ancho por 1 de alto): cada foto se ve entera, sin recortar ni deformar */
+.gallery { --g: clamp(14px, 2vw, 30px); box-sizing: border-box; width: min(100%, 1500px, calc((100dvh - var(--bar) - var(--g) * 2) * 1.416 + var(--g) * 2)); margin: 0 auto; display: flex; flex-direction: column; gap: var(--g); padding: calc(var(--g) / 2) var(--g) calc(var(--g) * 2 + var(--safe-b)); }
 .g-row { display: flex; gap: var(--g); justify-content: center; }
-/* todas las filas comparten una altura máxima: las piezas sueltas no se agigantan y el aire es el mismo en toda la galería */
-.g-item { display: block; min-width: 0; padding: 0; background: none; overflow: hidden; --rowh: min(64vh, 620px); max-width: calc(var(--rowh) * var(--r)); }
-.g-item img { width: 100%; height: auto; transition: transform .35s ease; }
-.g-item:hover img { transform: none; }
-@media (max-width: 640px) { .g-row.pair { flex-direction: column; } .g-row.pair .g-item { flex: none !important; } }
+.g-item { display: block; min-width: 0; padding: 0; background: none; overflow: hidden; }
+.g-item img { display: block; width: 100%; height: auto; }
+/* vertical y estrecho (móvil, media ventana): una pieza por fila, a todo el ancho */
+@media (max-width: 640px) { .gallery { width: 100%; } .g-row.pair { flex-direction: column; align-items: center; } .g-row.pair .g-item { flex: none !important; width: 100%; } }
 
 /* ================= Acceso rápido ================= */
 .quick { border: 0; padding: 0; background: transparent; max-width: none; max-height: none; width: 100vw; height: 100dvh; margin: 0; }
@@ -489,8 +489,8 @@ body > .secret { position: fixed; width: min(420px, 88vw); font-size: 16px; }
 body.gb { --ink: #0f380f; --ink-soft: #306230; --line: #306230; --navy: #0f380f; --blue: #0f380f; }
 body.gb .shell, body.gb .hw, body.gb .dpad-face { filter: url(#gb-shell); }
 body.gb .screen { background-image: none; background-color: #9bbc0f; }
-body.gb .img-scr .fill, body.gb .btn-face, body.gb .nav-arrow img, body.gb .chat-bubbles, body.gb .chat-hand { filter: url(#gb-filter); }
-body.gb .btn-label, body.gb .info, body.gb .about, body.gb .scr-nav, body.gb .scr-foot, body.gb .cart-name, body.gb .profile { color: #0f380f; }
+body.gb .img-scr .fill, body.gb .px-bg, body.gb .nav-arrow img { filter: url(#gb-filter); }
+body.gb .info, body.gb .about, body.gb .scr-nav, body.gb .scr-foot, body.gb .cart-name, body.gb .profile { color: #0f380f; }
 body.gb .scr-foot .btn-expand, body.gb .ds-btn { background: #8bac0f; }
 body.gb .scroll-hint { background: linear-gradient(rgba(155,188,15,0), rgba(155,188,15,.95)); }
 body.gb .case img { filter: url(#gb-shell); }
@@ -503,11 +503,6 @@ img.img-failed { opacity: 0; }
 body.v-mode { overflow-y: auto; }
 body.v-mode .stage { position: static; min-height: 100dvh; padding: calc(var(--bar) + var(--safe-t) + 4px) 0 calc(64px + var(--safe-b)); place-items: start center; }
 .ds.v { width: min(92vw, 1000px, calc(140dvh * 1920 / 2174)); aspect-ratio: 1920 / 2174; }
-/* ordenador: la DS vertical de las ideas cabe entera en la ventana, sin cortar los créditos ni obligar a desplazar la página */
-@media (orientation: landscape) and (min-height: 501px) {
-  .ds.v:not(.crop) { width: min(92vw, 1000px, calc((100dvh - var(--bar) - var(--safe-t) - 40px) * 1920 / 2174)); }
-  body.v-mode .stage { position: fixed; place-items: center; padding: calc(var(--bar) + var(--safe-t)) 0 calc(34px + var(--safe-b)); }
-}
 .ds.v .screen--top    { left: 27.4%; top: 8.9%;  width: 45.2%; height: 28.4%; }
 .ds.v .screen--bottom { left: 27.2%; top: 52.8%; width: 45.6%; height: 30.4%; }
 .ds.v .info { --read: 16px; --read-lh: 24px; }
@@ -526,7 +521,7 @@ body.v-mode .stage { position: static; min-height: 100dvh; padding: calc(var(--b
   .topbar { padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); }
   .topbar-left { gap: 14px; }
 }
-@media (orientation: portrait) and (max-width: 1024px) { .library { width: min(100vw - 20px, 640px); } .lib-head { margin-top: 14px; } }
+@media (orientation: portrait) and (max-width: 1024px) { .library { width: min(100vw - 20px, 640px); } .library { margin-top: 14px; } }
 @media (max-width: 380px) { .topbar { letter-spacing: 0; } .topbar-left { gap: 12px; } }
 
 /* ================= Móvil en horizontal: tu diseño original de la DS, a toda la altura ================= */
@@ -541,7 +536,6 @@ body.v-mode .stage { position: static; min-height: 100dvh; padding: calc(var(--b
   body.v-mode .stage { padding: 6px 0 24px; }
   .ds.v { width: min(64vw, calc(150dvh * 1920 / 2174)); }
   .library { width: min(73.5vw, calc((100dvh - 64px) * 1084 / 740)); gap: 4px; }
-  .lib-back { padding: 4px 2px; }
 }
 
 /* ================= Invitación a girar el móvil (tu pantalla «Así no se coge la DS») ================= */
@@ -565,9 +559,9 @@ body.gated .topbar, body.gated .sound, body.gated .intro-skip { visibility: hidd
 }
 /* brillo y sombreado de la tapa: solo dentro de su silueta (sin esquinas rectangulares) */
 .lid-in .lid-sheen, .lid-in .lid-shade {
-  -webkit-mask: url('../assets/img/estuche.webp') 0 0 / calc(100% * 1084 / 541) 100% no-repeat; mask: url('../assets/img/estuche.webp') 0 0 / calc(100% * 1084 / 541) 100% no-repeat; }
+  -webkit-mask: url('../assets/img/estuche.webp?v=0eac7ba0') 0 0 / calc(100% * 1084 / 541) 100% no-repeat; mask: url('../assets/img/estuche.webp?v=0eac7ba0') 0 0 / calc(100% * 1084 / 541) 100% no-repeat; }
 .lid-out .lid-sheen, .lid-out .lid-shade {
-  -webkit-mask: url('../assets/img/estuche-cerrado.webp') 0 0 / 100% 100% no-repeat; mask: url('../assets/img/estuche-cerrado.webp') 0 0 / 100% 100% no-repeat; }
+  -webkit-mask: url('../assets/img/estuche-cerrado.webp?v=726155d5') 0 0 / 100% 100% no-repeat; mask: url('../assets/img/estuche-cerrado.webp?v=726155d5') 0 0 / 100% 100% no-repeat; }
 
 
 /* =====================================================================
@@ -621,12 +615,10 @@ body.gated .topbar, body.gated .sound, body.gated .intro-skip { visibility: hidd
 /* ---- correcciones tras la revisión independiente ---- */
 @media (max-width: 760px), (max-height: 500px) {
   html, body { overflow-x: clip; }                       /* el lienzo del estuche (con su sombra) nunca provoca scroll lateral */
-  .lib-back { min-height: 44px; min-width: 64px; display: inline-flex; align-items: center; justify-content: center; }
   .topbar-left a { padding-left: 6px; padding-right: 6px; margin: 0 -6px; }
   .lang button { padding: 0 6px; }
   .m-ficha .body, .m-ficha .note { text-align: left; }
   .m-ficha .ext-link a, .m-ficha .note a { display: inline-block; padding: 12px 0; }
-  .pc-copy { font-size: 14px; padding: 12px 12px 10px; }
   body.m-mode .ds.crop .m-more { min-height: 44px; }
 }
 /* móvil en horizontal: la DS vertical de las ideas cabe entera; la ficha legible queda debajo */
@@ -640,12 +632,8 @@ body.gated .topbar, body.gated .sound, body.gated .intro-skip { visibility: hidd
 .m-ficha, .m-more { display: none !important; }
 
 /* ---- campañas con varios vídeos: menú de piezas bajo el vídeo ---- */
-.vid-menu { display: flex; justify-content: center; gap: 1.6em; flex: none; margin: -1.5cqh 0 0; font-size: var(--ui-scr); text-transform: uppercase; -webkit-font-smoothing: none; }
-.vid-menu button { padding: .55em .35em; margin: -.55em -.35em; color: #8a8f94; }
-.vid-menu button:hover, .vid-menu button:focus-visible { color: #000; }
-.vid-menu button[aria-pressed="true"] { color: #111; }
 .media-box > video.vert { width: min(100cqw, 100cqh * 9 / 16); aspect-ratio: 9 / 16; }
-.viewer video.in-viewer.vert { width: min(94vw, calc((100dvh - 110px) * 9 / 16)); aspect-ratio: 9 / 16; }
+.viewer video.in-viewer.vert { width: min(94vw, calc((100dvh - var(--bar) - 100px) * 9 / 16)); aspect-ratio: 9 / 16; }
 
 /* párrafos seguidos dentro de una ficha */
 .info .body + .body, .m-ficha .body + .body { margin-top: -8px; }
@@ -673,11 +661,11 @@ body.gated .topbar, body.gated .sound, body.gated .intro-skip { visibility: hidd
 .info .meta { gap: 2px 20px; }
 .credits dt { margin-bottom: 3px; }
 /* más aire entre el borde de la pantalla de abajo y el título de la idea */
-.scr-text { padding-top: 9cqh; }
+.scr-text { padding-top: 6cqh; }
 @media (max-width: 760px), (max-height: 500px) {
   .info, .scr-profile .about { --read-lh: 17px; }
   .credits dd { line-height: 17px; }
-  body.m-mode .ds.crop .scr-text { padding-top: 9cqh; }
+  body.m-mode .ds.crop .scr-text { padding-top: 6cqh; }
 }
 
 /* título de la idea: grande y en negrita sutil, también en el móvil */
@@ -707,9 +695,9 @@ body.m-mode .stage:has(.ds.crop-full) { overflow-x: clip; }
 .ds.crop.crop-full .screen--bottom { left: 27.2%; top: 52.8%; width: 45.6%; height: 30.4%; }
 
 /* Información usuario: los mismos márgenes que la ficha de las ideas (arriba, lados y abajo) */
-.scr-profile { padding: 9cqh 5.5cqw 4cqh; }
+.scr-profile { padding: 6cqh 5.5cqw 4cqh; }
 .scr-profile .about { padding: 0; margin: 0; }
-.ds.crop .scr-profile, body.m-mode .ds.crop .scr-profile { padding: 9cqh 5cqw 4.5cqh; }
+.ds.crop .scr-profile, body.m-mode .ds.crop .scr-profile { padding: 6cqh 5cqw 4.5cqh; }
 
 /* ================= Minijuego «Rompe lo que puedas» (la web se convierte en el juego) ================= */
 html.rompe-on, html.rompe-on body { overflow: hidden !important; }
@@ -760,3 +748,56 @@ html.rompe-min .nav-arrow img { animation: none !important; opacity: 1 !importan
   .rompe-hud .rh-left { gap: 12px; }
 }
 @media (max-width: 380px) { .rompe-hud { font-size: 13px; } .rompe-hud .rh-left { gap: 9px; } }
+
+/* ventana estrecha de ordenador: «Copiar email» encoge con la pantalla y nunca tapa el email */
+
+.viewer:focus, .viewer:focus-visible { outline: none; }
+/* Back: una sola vez, en el menú de arriba, siempre en el mismo sitio (centrado; en pantallas estrechas, entre el menú y el idioma) */
+.topbar { display: grid; grid-template-columns: 1fr auto 1fr; }
+.topbar-left { justify-self: start; }
+.topbar .lang { justify-self: end; }
+.tb-back { text-decoration: none; color: var(--ink); padding: 8px 10px; }
+.tb-back:hover { color: #000; }
+.tb-back.off { visibility: hidden; }
+.tb-back:focus-visible { outline: none; text-decoration: underline; text-underline-offset: 4px; }
+@media (max-width: 760px) { .topbar { grid-template-columns: auto 1fr auto; } .tb-back { justify-self: center; padding: 0 6px; min-height: 44px; display: inline-flex; align-items: center; } }
+/* móvil en horizontal: el menú va en columna a los lados; el visor le deja sitio */
+@media (orientation: landscape) and (max-height: 500px) {
+  .topbar { grid-template-columns: 1fr auto; }
+  .tb-back { grid-area: 2 / 1; justify-self: start; padding: 5px 0; }
+  .viewer-bar { inset: var(--safe-t) 110px auto; }
+  .viewer-body { inset: calc(44px + var(--safe-t)) 110px 0; }
+  .viewer video.in-viewer, .embed-big { width: min(100vw - 240px, calc((100dvh - 60px) * 16 / 9)); }
+}
+/* móvil vertical: el estuche, centrado en el alto libre */
+@media (orientation: portrait) and (max-width: 1024px) { body .stage:has(> .library:not([hidden]):not(.leaving)) { place-items: center; padding-bottom: calc(20px + var(--safe-b)); } .library { margin-top: 0; } }
+
+/* galería y vídeo ampliado: sin segunda barra; la obra empieza justo debajo del menú */
+.viewer:not([data-mode="single"]) .viewer-bar { display: none; }
+.viewer:not([data-mode="single"]) .viewer-body { top: calc(var(--bar) + var(--safe-t)); }
+@media (orientation: landscape) and (max-height: 500px) { .viewer:not([data-mode="single"]) .viewer-body { top: var(--safe-t); } }
+
+/* ================= Pantalla de arriba de las ideas: una sala de exposición =================
+   Todas las piezas viven en la misma caja, con el mismo margen por los cuatro lados (--sala). Cada una crece hasta tocar
+   la caja, entera y sin deformar. Las flechas van dentro del margen, en todas las ideas; la posición, solo si hay varias piezas. */
+.scr.scr-media { --sala: 7.5cqw; }
+.scr.scr-media, .ds.crop .scr.scr-media { display: block; padding: 0; }
+.scr-media > .media-box { position: absolute; inset: var(--sala); margin: 0; }
+.pz-arrow { position: absolute; z-index: 3; top: 50%; width: 13cqw; height: 44cqh; transform: translateY(-50%); display: flex; align-items: center; }
+.pz-arrow img { width: 1.65cqw; height: auto; display: block; margin: 0 calc((var(--sala) - 1.65cqw) / 2); }
+.pz-arrow.izq { left: 0; justify-content: flex-start; }
+.pz-arrow.der { right: 0; justify-content: flex-end; }
+.pz-arrow:active img { opacity: .4; }
+.pz-arrow:focus-visible { outline: none; }
+.pz-arrow:focus-visible img { outline: 1px dashed var(--navy); outline-offset: 3px; }
+.pz-pos { position: absolute; z-index: 2; left: 0; right: 0; bottom: 0; height: var(--sala); margin: 0; display: grid; place-items: center; font-size: min(16px, 5cqw); line-height: 1; color: #6d7277; pointer-events: none; -webkit-font-smoothing: none; }
+/* «ampliar» solo se insinúa al pasar el ratón: nada encima de la obra */
+.poster-btn .zoom-ico { opacity: 0 !important; transition: opacity .15s; }
+@media (hover: hover) { .poster-btn:hover .zoom-ico { opacity: .9 !important; } }
+
+/* Entre la consola y el estuche: los dos se deslizan juntos, sin provocar scroll */
+.stage.sliding { overflow: clip; }
+.stage.sliding .ds, .stage.sliding .library { will-change: transform; pointer-events: none; }
+.stage.sliding .slot { filter: none !important; transition: none !important; }   /* Safari deja un cuadradito negro si mueve estas sombras */
+.library.leaving .slot { animation: none !important; }   /* al irse, los cartuchos ya están en su sitio */
+.stage.sliding .ds { z-index: 1; }   /* el lienzo blanco de la foto del estuche no tapa la consola */
