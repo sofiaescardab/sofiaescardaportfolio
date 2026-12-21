@@ -709,3 +709,33 @@ body.m-mode .stage:has(.ds.crop-full) { overflow-x: clip; }
 .scr-profile { padding: 9cqh 5.5cqw 4cqh; }
 .scr-profile .about { padding: 0; margin: 0; }
 .ds.crop .scr-profile, body.m-mode .ds.crop .scr-profile { padding: 9cqh 5cqw 4.5cqh; }
+
+/* ================= Minijuego «Rompe lo que puedas» (la web se convierte en el juego) ================= */
+html.rompe-on, html.rompe-on body { overflow: hidden !important; }
+html.rompe-on .topbar { opacity: 0; pointer-events: none; transition: opacity .2s; }
+html.rompe-probe #ds, html.rompe-probe #ds * { pointer-events: auto !important; }
+.rompe-cv { position: fixed; left: 0; top: 0; z-index: 95; touch-action: none; cursor: none; -webkit-user-select: none; user-select: none; }
+html.custom-cursor .rompe-hud, html.custom-cursor .rompe-hud *, html.custom-cursor .rompe-msg, html.custom-cursor .rompe-msg * { cursor: pointer !important; }
+.rompe-hud { position: fixed; inset: 0 0 auto 0; z-index: 96; height: calc(var(--bar) + var(--safe-t));
+  padding: var(--safe-t) max(18px, env(safe-area-inset-right)) 0 max(18px, env(safe-area-inset-left));
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  font-size: var(--ui); line-height: var(--ds-s); text-transform: uppercase; color: var(--ink-soft); -webkit-font-smoothing: none;
+  animation: fade-in .25s ease both; }
+.rompe-hud .rh-left { display: flex; gap: 22px; white-space: nowrap; }
+.rompe-hud b { font-weight: normal; color: var(--ink); margin-left: .3em; }
+.rompe-hud .rh-exit { color: var(--ink-soft); padding: 8px 0; }
+.rompe-hud .rh-exit:hover { color: var(--ink); }
+.rompe-hud .rh-exit:active { color: var(--lime); }
+.rompe-msg { position: fixed; left: 0; right: 0; z-index: 96; transform: translateY(-50%); padding: 0 24px; text-align: center;
+  font-size: var(--ui); line-height: 1.25; color: var(--ink); -webkit-font-smoothing: none; opacity: 0; pointer-events: none; transition: opacity .2s; }
+.rompe-msg.on { opacity: 1; }
+.rompe-msg.end { pointer-events: auto; }
+.rompe-msg p { margin: 0 auto; max-width: 30em; text-wrap: balance; }
+.rompe-msg .rm-btns { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 16px; }
+html.rompe-on .sound { position: fixed !important; z-index: 97 !important; left: auto !important; top: auto !important; transform: none !important;
+  right: max(18px, env(safe-area-inset-right)) !important; bottom: calc(6px + var(--safe-b)) !important; }
+@media (max-width: 560px) {
+  .rompe-hud { padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); }
+  .rompe-hud .rh-left { gap: 12px; }
+}
+@media (max-width: 380px) { .rompe-hud { font-size: 13px; } .rompe-hud .rh-left { gap: 9px; } }

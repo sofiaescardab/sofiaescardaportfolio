@@ -194,6 +194,7 @@
     if (CUSTOM[kind]) { const a = new Audio(CUSTOM[kind]); a.volume = 0.55; a.play().catch(() => {}); return; }
     const a = audio(); if (!a || a.state !== 'running') return;
     const n = a.currentTime + 0.005;
+    if (ROMPE_SFX[kind]) { ROMPE_SFX[kind](n); return; }
     if (SND_SET !== 'actual' && SETS[SND_SET]) { const fn = SETS[SND_SET][kind]; if (fn) fn(n); return; }
     switch (kind) {
       case 'move':   tone(1975, n, 0.035, 'sine', 0.035); break;
@@ -1261,13 +1262,399 @@
       setTimeout(() => el.ds.classList.remove('gb-switch'), 650);
     }
   }
-  // «Minijuego»: de momento sin destino (solo suena y se hunde). Cuando haya enlace, va en content.json → minijuego.url
-  function openMini() {
-    const url = (C.minijuego && C.minijuego.url) || '';
-    if (!url) return;
-    if (/^\/juego\//.test(url)) return openGameLayer(url, t('mini'));
-    if (/^https?:/.test(url)) location.href = url; else go(url);
+  /* ---------------------------------------------------------------
+     15b. Minijuego «Rompe lo que puedas»
+     La propia web se convierte en el juego: la DS sube y se encoge un poco, aparece una barra abajo
+     y cada trozo de la página (consola, pantallas, botones) es un bloque que se rompe en píxeles de su color.
+     Nada de la web se toca: un lienzo encima tapa con blanco lo que se rompe. Al salir se quita y todo queda igual.
+     --------------------------------------------------------------- */
+  const ROMPE_TX = {
+    es: { start: 'Rompe lo que puedas.', lost: 'Bueno, tampoco estaban tan mal las campañas.', won: 'Enhorabuena. Te has cargado mi porfolio.',
+          again: 'Volver a jugar', back: 'Volver al porfolio', score: 'Puntos', lives: 'Vidas', best: 'Récord', exit: 'Salir' },
+    en: { start: 'Break what you can.', lost: 'Well, the campaigns weren’t that bad.', won: 'Congratulations. You’ve wrecked my portfolio.',
+          again: 'Play again', back: 'Back to portfolio', score: 'Score', lives: 'Lives', best: 'Best', exit: 'Exit' }
+  };
+  const rt = k => (ROMPE_TX[lang] || ROMPE_TX.es)[k];
+  // sonidos retro breves (onda cuadrada y ruido), con un pelín de variación como los de la web
+  const ROMPE_SFX = {
+    rpad:  n => { const f = vary(330, 0.04); tone(f, n, 0.045, 'square', 0.03); tone(f * 2, n + 0.012, 0.03, 'square', 0.012); },
+    rwall: n => tone(vary(880, 0.05), n, 0.02, 'square', 0.014),
+    rbrick: n => { const f = vary(620 + Math.min(rompe?.combo || 0, 6) * 70, 0.03); tone(f, n, 0.05, 'square', 0.026, f * 0.55); noise(n, 0.05, 0.05, vary(2600, 0.2), 0.9); },
+    rlose: n => { [392, 311, 233].forEach((f, i) => tone(f, n + i * 0.11, 0.12, 'square', 0.03, f * 0.9)); noise(n + 0.3, 0.18, 0.03, 500, 0.6); },
+    rwin:  n => [523, 659, 784, 1046, 1318].forEach((f, i) => tone(f, n + i * 0.07, 0.09, 'square', 0.024)),
+    rover: n => [262, 247, 220, 196].forEach((f, i) => tone(f, n + i * 0.13, 0.14, 'square', 0.026)),
+    rgo:   n => { tone(523, n, 0.04, 'square', 0.022); tone(784, n + 0.05, 0.06, 'square', 0.022); }
+  };
+  const BEST_KEY = 'rompe.best';
+  let rompe = null;
+
+  function openRompe() {
+    if (rompe || state.busy) return;
+    const R = rompe = {
+      on: true, score: 0, lives: 3, best: +(localStorage.getItem(BEST_KEY) || 0), combo: 0,
+      bricks: [], parts: [], broken: [], phase: 'intro', keys: { l: false, r: false }, raf: 0, last: 0,
+      saved: { tr: el.ds.style.transform, to: el.ds.style.transformOrigin, tn: el.ds.style.transition, sx: scrollX, sy: scrollY }
+    };
+    sfx('rgo');
+    scrollTo(0, 0);
+    document.documentElement.classList.add('rompe-on');
+    stylus.hide(true);
+    // lienzo, marcador y mensajes (con la letra y los colores de la web)
+    R.cv = document.createElement('canvas'); R.cv.className = 'rompe-cv'; R.cv.setAttribute('aria-hidden', 'true');
+    R.hud = document.createElement('div'); R.hud.className = 'rompe-hud';
+    R.hud.innerHTML = `<div class="rh-left"><span>${esc(rt('score'))} <b class="rh-score">0</b></span><span>${esc(rt('lives'))} <b class="rh-lives"></b></span><span>${esc(rt('best'))} <b class="rh-best"></b></span></div><button type="button" class="rh-exit">${esc(rt('exit'))}</button>`;
+    R.msg = document.createElement('div'); R.msg.className = 'rompe-msg'; R.msg.setAttribute('role', 'status');
+    document.body.append(R.cv, R.hud, R.msg);
+    R.ctx = R.cv.getContext('2d');
+    R.hud.querySelector('.rh-exit').addEventListener('click', () => closeRompe());
+    paintHud();
+    // entrada: ratón, dedo y teclado (el teclado de la web queda en pausa mientras se juega)
+    R.onMove = e => { if (R.geo) R.target = e.clientX; };
+    R.onDown = e => { if (R.geo) R.target = e.clientX; if (R.phase === 'ready') launch(); };
+    R.onKey = e => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const down = e.type === 'keydown';
+      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') R.keys.l = down;
+      else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') R.keys.r = down;
+      else if (down && e.key === 'Escape') closeRompe();
+      else if (down && (e.key === ' ' || e.key === 'Enter' || e.key === 'ArrowUp')) {
+        if (R.phase === 'ready') launch();
+        else if (R.phase === 'end' && document.activeElement && R.msg.contains(document.activeElement)) return;   // Enter normal en los botones del final
+        else if (R.phase === 'end') restartRompe();
+      } else if (e.key === 'Tab' && R.phase === 'end') return;
+      e.preventDefault(); e.stopImmediatePropagation();
+    };
+    R.cv.addEventListener('pointermove', R.onMove);
+    R.cv.addEventListener('pointerdown', R.onDown);
+    addEventListener('keydown', R.onKey, true); addEventListener('keyup', R.onKey, true);
+    R.onResize = () => { clearTimeout(R.rz); R.rz = setTimeout(relayout, 140); };
+    addEventListener('resize', R.onResize);
+    R.onVis = () => { R.last = 0; };
+    document.addEventListener('visibilitychange', R.onVis);
+    // la DS sube y se encoge para dejar sitio a la barra
+    layout(true).then(() => { if (rompe !== R) return; buildBricks(); placeBall(); showMsg(rt('start')); R.phase = 'ready'; R.readyAt = performance.now(); });
+    R.raf = requestAnimationFrame(loop);
   }
+
+  // geometría: todo se calcula a partir del tamaño real de la ventana
+  function geometry() {
+    const W = innerWidth, H = innerHeight;
+    const hudH = rompe.hud.getBoundingClientRect().height || 44;
+    const unit = Math.min(W, H);
+    const bottom = Math.max(54, H * 0.085) + (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sb')) || 0);
+    const padY = H - bottom;
+    const zoneTop = hudH + 6, zoneH = (padY - zoneTop) * 0.6;
+    return {
+      W, H, hudH, padY, zoneTop, zoneH,
+      ballR: Math.max(3.5, Math.min(7, unit * 0.0085)),
+      padW: Math.max(70, Math.min(200, W * 0.17)), padH: Math.max(5, Math.min(9, unit * 0.009)),
+      speed0: (padY - zoneTop) / 1.2      // cruza el campo en ~1,2 s, en cualquier pantalla
+    };
+  }
+  function layout(animate) {
+    const R = rompe, g = R.geo = geometry();
+    const dpr = Math.min(2, devicePixelRatio || 1);
+    R.cv.width = Math.round(g.W * dpr); R.cv.height = Math.round(g.H * dpr); R.dpr = dpr;
+    R.cv.style.width = g.W + 'px'; R.cv.style.height = g.H + 'px';
+    // medir la DS sin transformar y llevarla a la franja de arriba
+    el.ds.style.transition = 'none'; el.ds.style.transform = R.saved.tr; el.ds.style.transformOrigin = '0 0';
+    const r0 = el.ds.getBoundingClientRect();
+    const s = Math.min(1, g.zoneH / r0.height, (g.W * 0.96) / r0.width);
+    const tx = (g.W - r0.width * s) / 2 - r0.left, ty = g.zoneTop - r0.top;
+    const to = `translate(${tx}px, ${ty}px) scale(${s})`;
+    R.dsBox = { x: r0.left + tx, y: g.zoneTop, w: r0.width * s, h: r0.height * s };
+    // campo de juego: en pantallas anchas, una columna alrededor de la DS (si no, la pelota se pierde por los lados)
+    const fw = Math.min(g.W, Math.max(g.H * 0.9, R.dsBox.w * 1.5));
+    g.fx0 = (g.W - fw) / 2; g.fx1 = g.fx0 + fw; g.framed = fw < g.W - 4;
+    g.padW = Math.max(70, Math.min(200, fw * 0.17));
+    if (R.px == null) R.px = g.W / 2;
+    R.px = Math.max(g.fx0 + g.padW / 2, Math.min(g.fx1 - g.padW / 2, R.px)); R.target = R.px;
+    if (!animate || reduced()) { el.ds.style.transform = to; return Promise.resolve(); }
+    void el.ds.offsetWidth;
+    el.ds.style.transition = 'transform .42s cubic-bezier(.2,.8,.2,1)'; el.ds.style.transform = to;
+    R.intro = performance.now();
+    return wait(440);
+  }
+  function relayout() {
+    const R = rompe; if (!R) return;
+    // lo roto se guarda en coordenadas relativas a la DS: al cambiar de tamaño se rompe lo mismo
+    const b = R.dsBox, rel = R.bricks.filter(k => k.dead).map(k => ({ x: (k.x + k.w / 2 - b.x) / b.w, y: (k.y + k.h / 2 - b.y) / b.h }));
+    layout(false);
+    buildBricks();
+    const nb = R.dsBox;
+    rel.forEach(p => { const x = nb.x + p.x * nb.w, y = nb.y + p.y * nb.h; const k = R.bricks.find(q => !q.dead && x >= q.x && x < q.x + q.w && y >= q.y && y < q.y + q.h); if (k) k.dead = true; });
+    R.parts = [];
+    if (R.phase === 'play' || R.phase === 'ready') { placeBall(); R.phase = 'ready'; R.readyAt = performance.now(); }
+    if (R.phase === 'end') positionMsg();
+    checkWin();
+  }
+
+  /* Bloques: la DS se divide en una rejilla; cada celda toma los colores reales de lo que hay debajo
+     (la foto de la consola, la imagen de la pantalla, el texto o el fondo de cada botón). */
+  const imgCache = new WeakMap();
+  function pixelsOf(img) {
+    let c = imgCache.get(img);
+    if (c !== undefined) return c;
+    try {
+      const nw = img.naturalWidth || img.videoWidth || img.width, nh = img.naturalHeight || img.videoHeight || img.height;
+      if (!nw || !nh) throw 0;
+      const k = Math.min(1, 900 / Math.max(nw, nh)), w = Math.max(1, Math.round(nw * k)), h = Math.max(1, Math.round(nh * k));
+      const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+      const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0, w, h);
+      c = { w, h, nw, nh, d: g.getImageData(0, 0, w, h).data };
+    } catch (e) { c = null; }
+    imgCache.set(img, c); return c;
+  }
+  function sampleImage(node, x, y) {
+    const p = pixelsOf(node); if (!p) return [40, 40, 40, 255];
+    const r = node.getBoundingClientRect(), fit = getComputedStyle(node).objectFit;
+    let bw = r.width, bh = r.height, ox = 0, oy = 0;
+    if (fit === 'contain' || fit === 'cover') {
+      const k = fit === 'contain' ? Math.min(r.width / p.nw, r.height / p.nh) : Math.max(r.width / p.nw, r.height / p.nh);
+      bw = p.nw * k; bh = p.nh * k; ox = (r.width - bw) / 2; oy = (r.height - bh) / 2;
+    }
+    const u = (x - r.left - ox) / bw, v = (y - r.top - oy) / bh;
+    if (u < 0 || v < 0 || u >= 1 || v >= 1) return null;
+    const i = (Math.floor(v * p.h) * p.w + Math.floor(u * p.w)) * 4;
+    return [p.d[i], p.d[i + 1], p.d[i + 2], p.d[i + 3]];
+  }
+  const parseRGB = s => { const m = s.match(/[\d.]+/g); return m ? [+m[0], +m[1], +m[2], m[3] == null ? 1 : +m[3]] : null; };
+  function colorAt(x, y) {
+    for (const n of document.elementsFromPoint(x, y)) {
+      if (n === document.body || n === document.documentElement || n === el.stage) return null;
+      if (n.closest && (n.closest('.rompe-cv, .rompe-hud, .rompe-msg, .sound, .topbar, .stylus'))) continue;
+      const tag = n.tagName;
+      if (tag === 'IMG' || tag === 'VIDEO' || tag === 'CANVAS') {
+        const c = sampleImage(n, x, y);
+        if (c && c[3] > 110) return `rgb(${c[0]},${c[1]},${c[2]})`;
+        continue;
+      }
+      const cs = getComputedStyle(n);
+      if (cs.visibility === 'hidden' || +cs.opacity === 0) continue;
+      const hasText = [...n.childNodes].some(t => t.nodeType === 3 && t.textContent.trim());
+      if (hasText) return cs.color;
+      const bg = parseRGB(cs.backgroundColor);
+      if (bg && bg[3] > 0.15) return cs.backgroundColor;
+    }
+    return null;
+  }
+  function buildBricks() {
+    const R = rompe, b = R.dsBox;
+    // ~95 bloques (rectangulares, como en el juego clásico) para que la partida sea corta
+    const A = (b.w * b.h) / 95, bw0 = Math.sqrt(A * 2);
+    const cols = Math.max(4, Math.round(b.w / bw0)), rows = Math.max(4, Math.round(b.h / (bw0 / 2)));
+    const cw = b.w / cols, ch = b.h / rows, SX = 5, SY = 3;
+    document.documentElement.classList.add('rompe-probe');      // durante la medición, todo dentro de la DS responde a elementsFromPoint
+    R.cv.style.display = 'none';
+    const bricks = [];
+    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+      const x = b.x + i * cw, y = b.y + j * ch, cols6 = [];
+      let hits = 0;
+      for (let v = 0; v < SY; v++) for (let u = 0; u < SX; u++) {
+        const c = colorAt(x + (u + 0.5) * cw / SX, y + (v + 0.5) * ch / SY);
+        cols6.push(c); if (c) hits++;
+      }
+      if (hits >= SX * SY * 0.4) bricks.push({ x, y, w: cw, h: ch, i, j, cols: cols6.map(c => lighten(c)), dead: false });
+    }
+    // la sombra de la consola va con los bloques de abajo: si no, al romperlo todo quedaría una raya gris suelta
+    const at = new Set(bricks.map(k => k.i + ',' + k.j));
+    bricks.forEach(k => { let jj = k.j + 1; while (jj < rows && !at.has(k.i + ',' + jj)) { k.h += ch; jj++; } });
+    R.cv.style.display = '';
+    document.documentElement.classList.remove('rompe-probe');
+    R.bricks = bricks; R.cell = { SX, SY };
+  }
+  // el blanco de pantallas y botones se ve en gris claro al volar (si no, desaparecería sobre el fondo)
+  function lighten(c) {
+    if (!c) return null;
+    const v = parseRGB(c); if (!v) return c;
+    const L = (0.299 * v[0] + 0.587 * v[1] + 0.114 * v[2]) / 255;
+    return L > 0.93 ? '#d6d6d6' : `rgb(${v[0] | 0},${v[1] | 0},${v[2] | 0})`;
+  }
+
+  function placeBall() {
+    const R = rompe, g = R.geo;
+    R.ball = { x: R.px, y: g.padY - g.ballR - 1, vx: 0, vy: 0, stuck: true };
+    R.speed = g.speed0;
+  }
+  function launch() {
+    const R = rompe, g = R.geo; if (!R.ball) return;
+    const a = (-90 + (Math.random() * 2 - 1) * 28) * Math.PI / 180;
+    R.ball.vx = Math.cos(a) * R.speed; R.ball.vy = Math.sin(a) * R.speed; R.ball.stuck = false;
+    R.phase = 'play'; R.combo = 0; hideMsg(); sfx('rpad');
+  }
+  function paintHud() {
+    const R = rompe; if (!R) return;
+    R.hud.querySelector('.rh-score').textContent = R.score;
+    R.hud.querySelector('.rh-lives').textContent = Math.max(0, R.lives);
+    R.hud.querySelector('.rh-best').textContent = Math.max(R.best, R.score);
+  }
+  function positionMsg() {
+    const R = rompe, g = R.geo, b = R.dsBox;
+    const top = b.y + b.h, mid = (top + g.padY) / 2;
+    R.msg.style.top = `${mid}px`;
+  }
+  function showMsg(text, buttons) {
+    const R = rompe; positionMsg();
+    R.msg.innerHTML = `<p>${esc(text)}</p>${buttons ? `<div class="rm-btns"><button type="button" class="ds-btn" data-r="again">${esc(rt('again'))}</button><button type="button" class="ds-btn" data-r="back">${esc(rt('back'))}</button></div>` : ''}`;
+    R.msg.classList.add('on'); R.msg.classList.toggle('end', !!buttons);
+    if (buttons) {
+      R.msg.querySelector('[data-r="again"]').addEventListener('click', restartRompe);
+      R.msg.querySelector('[data-r="back"]').addEventListener('click', () => closeRompe());
+      if (state.kbd) R.msg.querySelector('[data-r="again"]').focus({ preventScroll: true });
+    }
+  }
+  function hideMsg() { rompe.msg.classList.remove('on', 'end'); }
+
+  function shatter(k) {
+    const R = rompe, { SX, SY } = R.cell, pw = k.w / SX, ph = k.h / SY;
+    // cada muestra de color se parte en 2×2 píxeles que saltan y caen
+    for (let v = 0; v < SY; v++) for (let u = 0; u < SX; u++) {
+      const c = k.cols[v * SX + u]; if (!c) continue;
+      for (let q = 0; q < 4; q++) {
+        if (R.parts.length > 1600) R.parts.shift();
+        const x = k.x + u * pw + (q & 1) * pw / 2, y = k.y + v * ph + (q >> 1) * ph / 2;
+        const sz = Math.max(2, Math.round(Math.min(pw, ph) / 2));
+        R.parts.push({ x, y, s: sz, c, vx: (Math.random() * 2 - 1) * 90 + (x - (k.x + k.w / 2)) * 3, vy: -60 - Math.random() * 160, life: 0.7 + Math.random() * 0.5 });
+      }
+    }
+  }
+  function hitBrick(k) {
+    const R = rompe;
+    k.dead = true; shatter(k);
+    R.combo = Math.min(R.combo + 1, 6);
+    R.score += 10 * R.combo; paintHud();
+    R.speed = Math.min(R.geo.speed0 * 2.1, R.speed * 1.012);
+    sfx('rbrick');
+    checkWin();
+  }
+  function checkWin() {
+    const R = rompe;
+    if (R.phase !== 'end' && R.bricks.length && R.bricks.every(k => k.dead)) endRompe(true);
+  }
+  function endRompe(won) {
+    const R = rompe; R.phase = 'end'; R.ball = null;
+    if (R.score > R.best) { R.best = R.score; try { localStorage.setItem(BEST_KEY, String(R.score)); } catch (e) {} }
+    paintHud();
+    sfx(won ? 'rwin' : 'rover');
+    showMsg(rt(won ? 'won' : 'lost'), true);
+  }
+  function restartRompe() {
+    const R = rompe; if (!R) return;
+    R.score = 0; R.lives = 3; R.combo = 0; R.parts = [];
+    R.bricks.forEach(k => { k.dead = false; });
+    paintHud(); placeBall(); hideMsg();
+    showMsg(rt('start')); R.phase = 'ready'; R.readyAt = performance.now(); sfx('rgo');
+  }
+
+  function step(dt) {
+    const R = rompe, g = R.geo;
+    // barra: sigue al ratón o al dedo; con flechas, a velocidad constante
+    if (R.keys.l || R.keys.r) R.target = R.px + (R.keys.r - R.keys.l) * g.W * 1.3 * dt;
+    if (R.target != null) R.px += (R.target - R.px) * Math.min(1, dt * 22);
+    R.px = Math.max(g.fx0 + g.padW / 2, Math.min(g.fx1 - g.padW / 2, R.px));
+    // partículas
+    for (const p of R.parts) { p.vy += 900 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt; }
+    R.parts = R.parts.filter(p => p.life > 0 && p.y < g.H + 20);
+    const B = R.ball; if (!B) return;
+    if (B.stuck) {
+      B.x = R.px; B.y = g.padY - g.ballR - 1;
+      if (R.phase === 'ready' && performance.now() - R.readyAt > 1600) launch();   // sale sola: no hace falta saber nada
+      return;
+    }
+    // avance en pasos cortos (nunca atraviesa un bloque aunque vaya rápida)
+    const dist = Math.hypot(B.vx, B.vy) * dt, n = Math.max(1, Math.ceil(dist / (g.ballR * 0.8)));
+    for (let s = 0; s < n && R.ball; s++) sub(dt / n);
+  }
+  function sub(dt) {
+    const R = rompe, g = R.geo, B = R.ball, r = g.ballR;
+    B.x += B.vx * dt; B.y += B.vy * dt;
+    if (B.x < g.fx0 + r) { B.x = g.fx0 + r; B.vx = Math.abs(B.vx); sfx('rwall'); }
+    if (B.x > g.fx1 - r) { B.x = g.fx1 - r; B.vx = -Math.abs(B.vx); sfx('rwall'); }
+    if (B.y < g.hudH + r) { B.y = g.hudH + r; B.vy = Math.abs(B.vy); sfx('rwall'); }
+    // barra: el ángulo depende de dónde toca (y un poco de azar para que ninguna partida se repita)
+    const top = g.padY - g.padH / 2;
+    if (B.vy > 0 && B.y + r >= top && B.y - r <= top + g.padH && Math.abs(B.x - R.px) <= g.padW / 2 + r) {
+      const off = Math.max(-1, Math.min(1, (B.x - R.px) / (g.padW / 2)));
+      const a = (off * 62 + (Math.random() * 2 - 1) * 5) * Math.PI / 180;
+      R.speed = Math.min(g.speed0 * 2.1, R.speed * 1.02);
+      B.vx = Math.sin(a) * R.speed; B.vy = -Math.cos(a) * R.speed; B.y = top - r;
+      R.combo = 0; sfx('rpad'); return;
+    }
+    if (B.y - r > g.H) {     // se cae: una vida menos
+      R.lives--; paintHud(); sfx('rlose');
+      if (R.lives <= 0) { endRompe(false); return; }
+      placeBall(); R.speed = Math.max(g.speed0, R.speed * 0.85); R.phase = 'ready'; R.readyAt = performance.now() - 700;
+      return;
+    }
+    for (const k of R.bricks) {
+      if (k.dead) continue;
+      const cx = Math.max(k.x, Math.min(B.x, k.x + k.w)), cy = Math.max(k.y, Math.min(B.y, k.y + k.h));
+      const dx = B.x - cx, dy = B.y - cy;
+      if (dx * dx + dy * dy > r * r) continue;
+      // rebota por el lado con menos penetración
+      const ox = Math.min(B.x + r - k.x, k.x + k.w - (B.x - r)), oy = Math.min(B.y + r - k.y, k.y + k.h - (B.y - r));
+      if (ox < oy) B.vx = B.x < k.x + k.w / 2 ? -Math.abs(B.vx) : Math.abs(B.vx);
+      else B.vy = B.y < k.y + k.h / 2 ? -Math.abs(B.vy) : Math.abs(B.vy);
+      // pequeña variación y nunca demasiado horizontal
+      const sp = R.speed; let ang = Math.atan2(B.vy, B.vx) + (Math.random() * 2 - 1) * 0.035;
+      B.vx = Math.cos(ang) * sp; B.vy = Math.sin(ang) * sp;
+      if (Math.abs(B.vy) < sp * 0.32) { B.vy = Math.sign(B.vy || 1) * sp * 0.32; B.vx = Math.sign(B.vx) * Math.sqrt(sp * sp - B.vy * B.vy); }
+      hitBrick(k);
+      break;
+    }
+  }
+  function draw() {
+    const R = rompe, g = R.geo, x = R.ctx, d = R.dpr;
+    x.setTransform(d, 0, 0, d, 0, 0); x.clearRect(0, 0, g.W, g.H);
+    // lo roto desaparece: queda el blanco de la página
+    x.fillStyle = '#fff';
+    for (const k of R.bricks) if (k.dead) x.fillRect(Math.floor(k.x) - 0.5, Math.floor(k.y) - 0.5, Math.ceil(k.w) + 1.5, Math.ceil(k.h) + 1.5);
+    if (g.framed) {   // los bordes del campo: dos líneas finas, del gris de las líneas de la web
+      x.fillStyle = '#c9c9c9';
+      x.fillRect(Math.round(g.fx0) - 1, g.hudH + 4, 1, g.H - g.hudH - 8); x.fillRect(Math.round(g.fx1), g.hudH + 4, 1, g.H - g.hudH - 8);
+    }
+    for (const p of R.parts) { x.globalAlpha = Math.min(1, p.life * 2.2); x.fillStyle = p.c; x.fillRect(Math.round(p.x), Math.round(p.y), p.s, p.s); }
+    x.globalAlpha = 1;
+    // la barra entra desde abajo al empezar
+    const k = R.intro ? Math.min(1, (performance.now() - R.intro) / 420) : 1, e = 1 - Math.pow(1 - k, 3);
+    const py = g.padY + (1 - e) * (g.H - g.padY + 20);
+    x.fillStyle = '#98a641';
+    x.fillRect(Math.round(R.px - g.padW / 2), Math.round(py - g.padH / 2), Math.round(g.padW), Math.round(g.padH));
+    x.fillStyle = 'rgba(0,0,0,.18)';
+    x.fillRect(Math.round(R.px - g.padW / 2), Math.round(py + g.padH / 2) - 1, Math.round(g.padW), 1);
+    if (R.ball) {
+      const s = Math.round(g.ballR * 2);
+      x.fillStyle = '#161616'; x.fillRect(Math.round(R.ball.x - g.ballR), Math.round(R.ball.y - g.ballR), s, s);
+    }
+  }
+  function loop(t) {
+    const R = rompe; if (!R) return;
+    const dt = R.last ? Math.min(1 / 30, (t - R.last) / 1000) : 0; R.last = t;
+    if (R.geo && R.bricks) { if (R.phase === 'play' || R.phase === 'ready' || R.phase === 'end') step(dt); draw(); }
+    R.raf = requestAnimationFrame(loop);
+  }
+  function closeRompe() {
+    const R = rompe; if (!R) return;
+    rompe = null; cancelAnimationFrame(R.raf); clearTimeout(R.rz);
+    removeEventListener('keydown', R.onKey, true); removeEventListener('keyup', R.onKey, true);
+    removeEventListener('resize', R.onResize); document.removeEventListener('visibilitychange', R.onVis);
+    R.cv.remove(); R.hud.remove(); R.msg.remove();
+    // la DS vuelve exactamente a su sitio
+    el.ds.style.transition = reduced() ? 'none' : 'transform .32s cubic-bezier(.2,.8,.2,1)';
+    el.ds.style.transform = R.saved.tr;
+    setTimeout(() => { el.ds.style.transition = R.saved.tn; el.ds.style.transformOrigin = R.saved.to; if (!el.ds.style.transform) el.ds.removeAttribute('style'); }, 360);
+    document.documentElement.classList.remove('rompe-on', 'rompe-probe');
+    stylus.hide(false);
+    scrollTo(R.saved.sx, R.saved.sy);
+    sfx('back');
+  }
+  Object.defineProperty(window, '__rompe', { get: () => rompe });   // solo para las pruebas automáticas
+  // si se navega a otra sección mientras se juega (atrás del navegador), el juego se cierra solo
+  addEventListener('popstate', () => { if (rompe) closeRompe(); }, true);
+
+  // «Minijuego»: de momento sin destino (solo suena y se hunde). Cuando haya enlace, va en content.json → minijuego.url
+  // «Minijuego»: la propia web se convierte en el juego (sección 15b). La antigua videollamada queda en /juego/ sin enlazar.
+  function openMini() { openRompe(); }
   function toggleGB() { const on = !document.body.classList.contains('gb'); sfx(on ? 'gb' : 'power'); setGB(on, true); }
   setGB(false);                                   // la versión Game Boy queda apagada mientras el botón sea «Minijuego»
 
