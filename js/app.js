@@ -1269,9 +1269,9 @@
      Nada de la web se toca: un lienzo encima tapa con blanco lo que se rompe. Al salir se quita y todo queda igual.
      --------------------------------------------------------------- */
   const ROMPE_TX = {
-    es: { start: 'Rompe lo que puedas.', lost: 'Bueno, tampoco estaban tan mal las campañas.', won: 'Grats por cargarte mi porfolio. Maja. O majo.',
+    es: { start: 'Rompe lo que puedas.', lost: 'Bueno, tampoco estaban tan mal las campañas.', won: 'Grats por cargarte mi porfolio. Maja. O majo.', wonTop: '¡Gracias por romper mi portfolio!\nVuelve a intentarlo cuando quieras :)',
           again: 'Volver a jugar', back: 'Volver al porfolio', score: 'Puntos', lives: 'Vidas', best: 'Récord', exit: 'Salir' },
-    en: { start: 'Break what you can.', lost: 'Well, the campaigns weren’t that bad.', won: 'Grats on wrecking my portfolio. Nice one.',
+    en: { start: 'Break what you can.', lost: 'Well, the campaigns weren’t that bad.', won: 'Grats on wrecking my portfolio. Nice one.', wonTop: 'Thanks for breaking my portfolio!\nTry again whenever you like :)',
           again: 'Play again', back: 'Back to portfolio', score: 'Score', lives: 'Lives', best: 'Best', exit: 'Exit' }
   };
   const rt = k => (ROMPE_TX[lang] || ROMPE_TX.es)[k];
@@ -1324,11 +1324,22 @@
     R.ctx = R.cv.getContext('2d');
     R.hud.querySelector('.rh-exit').addEventListener('click', () => rebuild(closeRompe));
     paintHud();
-    R.onMove = e => { R.target = e.clientX; };
+    R.onMove = e => { R.target = e.clientX; if (R.topOnly && e.pointerType === 'mouse') R.cv.style.cursor = exitAt(e) ? 'pointer' : 'none'; };
     // tocar «Minijuego» otra vez te saca: lo roto sube y se recompone
+    // salidas: la barra de arriba sigue funcionando, y tocar fuera de la DS (o «Minijuego» otra vez) te saca
+    const inside = (e, r) => r && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+    const exitAt = e => {
+      if (!R.topOnly) return null;
+      const link = [...document.querySelectorAll('.topbar a, .topbar button')].find(n => n.offsetParent !== null && inside(e, n.getBoundingClientRect()));
+      if (link) return () => { closeRompe(); link.click(); };
+      const mb = $('.hot[data-menu="3"]', el.bottom);
+      if (mb && inside(e, mb.getBoundingClientRect())) return closeRompe;
+      const sh = e.pointerType === 'mouse' ? el.top.getBoundingClientRect() : el.shell.getBoundingClientRect();   // con ratón, todo lo que no es la pantalla de arriba; con el dedo, fuera de la DS
+      if (!inside(e, { left: sh.left, right: sh.right, top: sh.top, bottom: sh.bottom })) return closeRompe;
+      return null;
+    };
     R.onDown = e => {
-      const mb = R.topOnly && $('.hot[data-menu="3"]', el.bottom), r = mb && mb.getBoundingClientRect();
-      if (r && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) { rebuild(closeRompe); return; }
+      const go = exitAt(e); if (go) { rebuild(go); return; }
       R.target = e.clientX; if (R.phase === 'ready') launch();
     };
     R.onKey = e => {
@@ -1506,7 +1517,7 @@
       if (!solidAt(i, j)) continue;
       // como en el vídeo de referencia: cada píxel, del tamaño exacto de la rejilla, se suelta y cae entero, sin desvanecerse
       const col = R.topOnly && !snapDiff(i * c + c / 2, j * c + c / 2) ? null : snapC(i * c + c / 2, j * c + c / 2);
-      if (col && R.parts.length < 6000) R.parts.push({ i, j, x: i * c, y: j * c, s: c, c: col, vx: (i * c + c / 2 - x) * 0.8 + (Math.random() * 2 - 1) * 25, vy: -60 - Math.random() * 90, g: 900, life: 9 });
+      if (col && R.parts.length < 6000) R.parts.push({ i, j, x: i * c, y: j * c, s: c, c: col, vx: (i * c + c / 2 - x) * 0.8 + (Math.random() * 2 - 1) * 25, vy: -60 - Math.random() * 90, g: 900, life: R.topOnly ? 1.1 : 9, life0: R.topOnly ? 1.1 : 0 });
       eraseCell(i, j); n++;
     }
     if (!R.mute) sfx('rpix'); return n;
@@ -1624,6 +1635,7 @@
   }
   function endRompe(won) {
     const R = rompe; R.phase = 'end'; R.ball = null; R.endAt = performance.now(); R.lost = !won;
+    R.winText = won && R.topOnly ? rt('wonTop') : null;   // al ganar: una sola frase en la pantalla vacía
     if (won && R.v === 1) {   // lo que queda se desploma de golpe, de abajo arriba, píxel a píxel
       const g = R.geo, c = g.c;
       // sin restos: cualquier celda con algo dibujado (sombra suave, letras finas) también se va
@@ -1641,13 +1653,13 @@
     paintHud(); sfx(won ? 'rwin' : 'rover');
     // el mensaje llega cuando ya se ha caído todo
     // pantalla de arriba: sin textos; al acabar (tercera vida o todo roto) se recompone y sales
-    setTimeout(() => { if (rompe === R && R.phase === 'end') { if (R.topOnly) rebuild(closeRompe); else showMsg(rt(won ? 'won' : 'lost'), true); } }, R.topOnly ? (won ? 700 : 500) : won ? 1400 : 300);
+    setTimeout(() => { if (rompe === R && R.phase === 'end') { if (R.topOnly) rebuild(closeRompe); else showMsg(rt(won ? 'won' : 'lost'), true); } }, R.topOnly ? (won ? 5300 : 500) : won ? 1400 : 300);
   }
   function rebuild(then) {
     const R = rompe; if (!R || R.phase === 'rebuild') return;
     if (!R.cells || !R.cells.length || !R.snap) { then(); return; }
     const from = new Map(R.parts.filter(p => p.i != null).map(p => [p.j * 100000 + p.i, p]));
-    R.phase = 'rebuild'; R.ball = null; R.lost = false; R.parts = []; R.pile = {}; hideMsg();
+    R.phase = 'rebuild'; R.ball = null; R.lost = false; R.winText = null; R.parts = []; R.pile = {}; hideMsg();
     const g = R.geo, now = performance.now(), n = R.cells.length;
     R.rise = R.cells.map(([i, j]) => { const p = from.get(j * 100000 + i);
       return { i, j, x0: p ? p.x : i * g.c, y0: p ? p.y : g.fB - g.c * (1 + Math.random() * 2), a0: p ? 1 : 0, t0: now + Math.random() * 380, dur: 600 + Math.random() * 300, done: false }; });
@@ -1670,16 +1682,7 @@
       if (p.rest) continue;
       if (p.wait > 0) { p.wait -= dt; continue; }
       p.vy += p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt;
-      if (R.topOnly) {
-        // rebota en los lados y se apila en el suelo de la pantalla, columna a columna
-        if (p.x < g.fL) { p.x = g.fL; p.vx = Math.abs(p.vx) * 0.4; } if (p.x > g.fR - p.s) { p.x = g.fR - p.s; p.vx = -Math.abs(p.vx) * 0.4; }
-        const nC = Math.max(1, Math.floor((g.fR - g.fL) / p.s)), H = k => k < 0 || k >= nC ? 1e9 : (R.pile[k] || 0);
-        let col = Math.max(0, Math.min(nC - 1, Math.floor((p.x + p.s / 2 - g.fL) / p.s)));
-        // como arena: si al lado hay hueco más bajo, se desliza hacia allí
-        for (let s = 0; s < nC; s++) { const l = H(col - 1), r = H(col + 1), h = H(col); if (Math.min(l, r) >= h) break; col += l < r || (l === r && Math.random() < 0.5) ? -1 : 1; }
-        const land = g.fB - (H(col) + 1) * p.s;
-        if (p.vy > 0 && p.y >= land) { p.y = land; p.x = g.fL + col * p.s; p.rest = true; R.pile[col] = (R.pile[col] || 0) + 1; }
-      } else p.life -= dt;
+      p.life -= dt;
     }
     R.parts = R.parts.filter(p => p.rest || (p.life > 0 && p.y < g.H + 10));
     // trozos con gravedad: caen, giran y rebotan en el suelo (la línea del marcador)
@@ -1763,7 +1766,7 @@
       x.drawImage(f.cv, -f.ox, -f.oy, f.w, f.h); x.restore();
     }
     x.globalAlpha = 1;
-    for (const p of R.parts) { x.fillStyle = p.c; x.fillRect(Math.round(p.x), Math.round(p.y), p.s, p.s); }
+    for (const p of R.parts) { x.globalAlpha = p.life0 ? Math.max(0, p.life / p.life0) : 1; x.fillStyle = p.c; x.fillRect(Math.round(p.x), Math.round(p.y), p.s, p.s); }
     x.globalAlpha = 1;
     // barra y pelota (entran desde abajo)
     const k0 = R.intro ? Math.min(1, (now - R.intro) / 380) : 0, e = 1 - Math.pow(1 - k0, 3);
@@ -1793,6 +1796,12 @@
         x.drawImage(R.snap, q.i * c * d, q.j * c * d, c * d, c * d, xx, y, c, c);
         x.globalAlpha = 1;
       }
+    }
+    if (R.winText && g.scr) {
+      const s = g.scr[0], k = Math.min(1, Math.max(0, (now - R.endAt - 150) / 150)), fs = Math.max(11, Math.round(s.width * 0.045));
+      x.globalAlpha = k; x.fillStyle = '#161616'; x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.font = `${fs}px ${getComputedStyle(document.querySelector('.topbar') || document.body).fontFamily}`;
+      const ls = R.winText.split('\n'); ls.forEach((l, i) => x.fillText(l, s.left + s.width / 2, s.top + s.height / 2 + (i - (ls.length - 1) / 2) * fs * 1.5)); x.globalAlpha = 1; x.textAlign = 'start';
     }
     // al perder, la pantalla se vela en blanco para que el mensaje se lea; lo que sobrevive se intuye debajo
     if (R.lost && g.scr && !R.topOnly) { x.fillStyle = `rgba(255,255,255,${0.9 * Math.min(1, (now - R.endAt) / 300)})`; g.scr.forEach(s => x.fillRect(s.left, s.top, s.width, s.height)); }
