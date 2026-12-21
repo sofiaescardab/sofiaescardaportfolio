@@ -351,7 +351,7 @@ function shell() {
   <main class="stage">
     <a class="back" id="backLink" href="/" target="_top">← Volver</a>
     <div class="ds" id="ds">
-      <img class="shell" src="${new URL('../ds.webp', import.meta.url)}" alt="" draggable="false">
+      <picture><source media="(max-width: 560px) and (pointer: coarse)" srcset="/assets/img/ds-v-m.webp?v=2"><img class="shell" src="${new URL('../ds.webp', import.meta.url)}" alt="" draggable="false"></picture>
       <div class="scr top" id="topScr"><canvas id="topC" class="px"></canvas><canvas id="topT" class="tx"></canvas>
         <section class="card cTop" id="wTop"><div class="cbg"></div><h1 class="cv">¿tienes<br>unos<br>minut<span class="clk">o</span>s?</h1><div class="tag cv"><span>[</span><span id="tagTx">minijuego</span><span>]</span></div></section>
       </div>

@@ -19,7 +19,9 @@
   const wait = ms => new Promise(r => setTimeout(r, ms));
   const mq = q => matchMedia(q).matches;
   // móvil/tablet en vertical → DS vertical recortada. En horizontal, el móvil usa tu DS horizontal original.
-  const isMobile = () => mq('(orientation: portrait) and (max-width: 1024px), (max-width: 560px)');
+  // modo móvil (DS recortada, ficha táctil) solo en el móvil; en tableta y ordenador, por estrecha que sea la ventana, la DS entera
+  const MOBILE_Q = '(max-width: 560px) and (pointer: coarse)';   // solo móviles: tabletas y ordenador ven la DS entera
+  const isMobile = () => mq(MOBILE_Q);
   const portraitPhone = matchMedia('(orientation: portrait) and (max-width: 760px)');
   const reduced = () => mq('(prefers-reduced-motion: reduce)');
   const finePointer = () => mq('(hover: hover) and (pointer: fine)');
@@ -131,11 +133,68 @@
     f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = q; g.gain.value = vol;
     s.buffer = buf; s.connect(f).connect(g).connect(master); s.start(at);
   }
+  /* --- Pruebas de sonido: tres juegos alternativos. Se eligen con ?sonido=tacto | chip | madera (o actual) y se recuerdan --- */
+  const SND_Q = new URLSearchParams(location.search).get('sonido');
+  if (SND_Q) localStorage.setItem('sndset', SND_Q);
+  const SND_SET = localStorage.getItem('sndset') || 'tacto';   // elegido por Sofía (dic 2026)
+  // clic físico: transitorio de ruido muy corto + golpe grave (botón de plástico)
+  // cada clic varía un pelín de tono, fuerza y duración (como un botón de verdad): nunca suenan dos iguales
+  const vary = (x, amt) => x * (1 + (Math.random() * 2 - 1) * amt);
+  const tick = (at, freq = 3600, vol = 0.07, len = 0.012) => noise(at, vary(len, 0.2), vary(vol, 0.18), vary(freq, 0.14), vary(1.6, 0.25));
+  const thump = (at, f = 150, vol = 0.07, d = 0.05) => { f = vary(f, 0.1); tone(f, at, vary(d, 0.15), 'sine', vary(vol, 0.15), f * vary(0.5, 0.1)); };
+  // mazo de madera: fundamental + parcial inarmónico que muere enseguida
+  const mallet = (f, at, vol = 0.07, d = 0.22) => { tone(f, at, d, 'sine', vol); tone(f * 3.93, at, 0.035, 'sine', vol * 0.35); noise(at, 0.006, vol * 0.5, f * 4, 1); };
+  const sq = (f, at, d = 0.03, vol = 0.028, to) => tone(f, at, d, 'square', vol, to);
+  const SETS = {
+    tacto: {
+      move:   n => tick(n, 4800, 0.045, 0.009),
+      accept: n => { tick(n, 3400, 0.08); thump(n, 160, 0.06); tick(n + 0.07, 4200, 0.035, 0.008); },
+      back:   n => { tick(n, 2600, 0.07); thump(n, 120, 0.05); },
+      press:  n => { tick(n, 3000, 0.08); thump(n, 140, 0.07); tick(n + 0.06, 3800, 0.03, 0.008); },
+      insert: n => { noise(n, 0.07, 0.05, 1400, 0.9); tick(n + 0.08, 2800, 0.1, 0.015); thump(n + 0.08, 110, 0.08, 0.07); },
+      hinge:  n => noise(n, 0.14, 0.035, 650, 0.6),
+      power:  n => { tick(n, 2200, 0.1, 0.018); thump(n, 95, 0.08, 0.09); },
+      case:   n => { tick(n, 1800, 0.09, 0.02); thump(n, 200, 0.05, 0.05); },
+      gb:     n => { tick(n, 2200, 0.1, 0.018); thump(n, 95, 0.08, 0.09); },
+      error:  n => { thump(n, 110, 0.08, 0.07); thump(n + 0.1, 95, 0.08, 0.09); },
+      secret: n => [2400, 3000, 3600, 4400].forEach((f, i) => tick(n + i * 0.07, f, 0.06)),
+      blow:   n => noise(n, 0.7, 0.07, 700, 0.4)
+    },
+    chip: {
+      move:   n => sq(1320, n, 0.016, 0.02),
+      accept: n => { sq(660, n, 0.025); sq(990, n + 0.035, 0.035); },
+      back:   n => { sq(990, n, 0.025); sq(660, n + 0.035, 0.035); },
+      press:  n => sq(260, n, 0.03, 0.03, 180),
+      insert: n => { sq(330, n, 0.03); sq(495, n + 0.05, 0.05); },
+      hinge:  n => noise(n, 0.1, 0.03, 900, 0.7),
+      power:  n => { sq(523, n, 0.03); sq(784, n + 0.04, 0.03); sq(1046, n + 0.08, 0.07); },
+      case:   n => sq(196, n, 0.04, 0.03, 150),
+      gb:     n => { sq(523, n, 0.03); sq(1046, n + 0.05, 0.08); },
+      error:  n => { sq(147, n, 0.07, 0.03); sq(131, n + 0.09, 0.09, 0.03); },
+      secret: n => [523, 659, 784, 1046].forEach((f, i) => sq(f, n + i * 0.05, 0.04)),
+      blow:   n => noise(n, 0.7, 0.07, 700, 0.4)
+    },
+    madera: {
+      move:   n => mallet(1175, n, 0.035, 0.08),
+      accept: n => { mallet(587, n, 0.06); mallet(880, n + 0.07, 0.055); },
+      back:   n => { mallet(880, n, 0.055); mallet(587, n + 0.07, 0.055); },
+      press:  n => mallet(330, n, 0.07, 0.12),
+      insert: n => { mallet(392, n, 0.06, 0.12); mallet(587, n + 0.09, 0.06); },
+      hinge:  n => noise(n, 0.12, 0.03, 700, 0.6),
+      power:  n => { mallet(440, n, 0.06); mallet(554, n + 0.08, 0.06); mallet(659, n + 0.16, 0.06, 0.4); },
+      case:   n => mallet(262, n, 0.07, 0.14),
+      gb:     n => { mallet(440, n, 0.06); mallet(659, n + 0.08, 0.06, 0.3); },
+      error:  n => { mallet(220, n, 0.07, 0.14); mallet(196, n + 0.12, 0.07, 0.2); },
+      secret: n => [523, 587, 659, 784, 880].forEach((f, i) => mallet(f, n + i * 0.07, 0.05)),
+      blow:   n => noise(n, 0.7, 0.07, 700, 0.4)
+    }
+  };
   function sfx(kind) {
     if (!soundOn || state.gameOpen || !userGesture) return;
     if (CUSTOM[kind]) { const a = new Audio(CUSTOM[kind]); a.volume = 0.55; a.play().catch(() => {}); return; }
     const a = audio(); if (!a || a.state !== 'running') return;
     const n = a.currentTime + 0.005;
+    if (SND_SET !== 'actual' && SETS[SND_SET]) { const fn = SETS[SND_SET][kind]; if (fn) fn(n); return; }
     switch (kind) {
       case 'move':   tone(1975, n, 0.035, 'sine', 0.035); break;
       case 'accept': tone(1318, n, 0.05, 'triangle', 0.05); tone(1975, n + 0.05, 0.08, 'triangle', 0.045); break;
@@ -215,9 +274,13 @@
     const kind = vertical ? 'vert' : 'land';
     el.ds.classList.toggle('v', vertical);
     el.ds.classList.toggle('crop', mobile && vertical);
+    // ventana más ancha que la DS recortada (ordenador estrecho, tableta): la DS completa al mismo tamaño,
+    // así sus lados los corta el borde de la ventana y nunca se ve el recorte con blanco al lado
+    const full = mobile && vertical && innerWidth > 560;
+    el.ds.classList.toggle('crop-full', full);
     document.body.classList.toggle('v-mode', vertical || (mobile && r === 'ideas'));
     document.body.classList.toggle('m-mode', mobile);
-    const src = (mobile && vertical) ? '/assets/img/ds-v-m.webp?v=2' : SHELL[kind].src;
+    const src = (mobile && vertical && !full) ? '/assets/img/ds-v-m.webp?v=2' : SHELL[kind].src;
     if (!el.shell.getAttribute('src') || !el.shell.src.endsWith(src)) el.shell.src = src;
     if (kind !== shellKind) { shellKind = kind; buildHardware(); }
   }
@@ -554,7 +617,7 @@
     // empieza cerrado y se abre solo al llegar (también se puede abrir antes tocándolo, con A o la cruceta)
     el.caseEl.classList.remove('opened'); el.caseEl.classList.add('closed');
     clearTimeout(caseTimer);
-    caseTimer = setTimeout(() => { if (state.route.name === 'ideas') openCase(); }, reduced() ? 0 : 450);
+    caseTimer = setTimeout(() => { if (state.route.name === 'ideas') openCase(); }, 0);   // sin espera: se abre al llegar
   }
   let caseTimer = 0;
 
@@ -624,9 +687,8 @@
     // al salir del estuche: los cartuchos se recogen y la tapa se cierra (la apertura al revés)
     if (!el.caseEl.classList.contains('opened') || reduced()) return Promise.resolve();
     sfx('case');
-    // primero se recogen los cartuchos (150 ms) y después baja la tapa
     el.caseEl.classList.add('stowing');
-    return wait(150).then(() => animateLid(false)).then(ok => { el.caseEl.classList.remove('stowing'); return ok; });
+    return animateLid(false).then(ok => { el.caseEl.classList.remove('stowing'); return ok; });   // los cartuchos se recogen mientras baja la tapa, sin pausa
   }
   el.caseEl.addEventListener('click', e => { if (!el.caseEl.classList.contains('opened') && !e.target.closest('.slot')) openCase(); });
 

@@ -11,11 +11,6 @@ html, body {
 .back { position: fixed !important; left: 18px; top: 14px; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: #1a1a1a; text-decoration: none; opacity: .5; }
 .back:hover { opacity: 1; }
 .ds { position: relative; width: min(94vw, calc((100dvh - 44px - 44px) * 1014 / 990), 1100px); aspect-ratio: 1014 / 990; }
-/* phones in portrait: zoom into the screens (everything is playable by touch) */
-@media (max-aspect-ratio: 4/5) and (max-width: 700px) {
-  .stage { overflow: hidden; padding: 0; }
-  .ds { width: min(205vw, calc((100dvh - 30px) * 1014 / 990)); flex: none; }
-}
 .shell { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
 .scr { position: absolute; background: #fff; overflow: hidden; z-index: 1; }
 .scr.top { left: 29.2%; top: 7.8%;  width: 40.2%; height: 29.2%; }
@@ -58,3 +53,23 @@ button.is-down::after { background: rgba(0,0,0,.22); }
 .sb.start  { left: 76.6%; top: 79.5%; }
 .sb.select { left: 76.6%; top: 84.6%; }
 .sb::before { content: ""; position: absolute; inset: -60% -60% -60% -60%; border-radius: 50%; }
+
+/* La DS del juego es siempre la misma que la de la web en esa pantalla (web/css/style.css + isMobile() en web/js/app.js).
+   1) Ordenador y tableta con la barra estrecha (40 px): ventanas estrechas o verticales */
+@media (max-width: 760px), (orientation: portrait) and (max-width: 1024px), (max-height: 500px) {
+  .stage { padding-top: calc(40px + env(safe-area-inset-top)); }
+  .ds { width: min(94vw, calc((100dvh - 40px - 44px) * 1014 / 990), 1100px); }
+}
+/* 2) Pantalla muy baja (móvil en horizontal): la consola usa toda la altura */
+@media (orientation: landscape) and (max-height: 500px) {
+  .stage { padding: 6px 0; }
+  .ds { width: min(70vw, calc((100dvh - 12px) * 1014 / 990)); }
+}
+/* 3) Móvil (táctil y hasta 560 px de ancho): la DS recortada ds-v-m.webp, como .ds.crop en la web */
+@media (max-width: 560px) and (pointer: coarse) {
+  .stage { overflow: hidden; place-items: start center; padding: calc(44px + env(safe-area-inset-top)) 0 0; }
+  .ds { width: min(100vw, 560px); aspect-ratio: 900 / 1747; flex: none; }
+  .scr.top { left: 11.3%; top: 8.9%;  width: 77.5%; height: 28.4%; }
+  .scr.bot { left: 11.0%; top: 52.8%; width: 78.1%; height: 30.4%; }
+  .dpad, .fb, .sb { display: none; }
+}
