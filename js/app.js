@@ -1443,7 +1443,7 @@
       g.padY = last.bottom - g.padH - Math.max(6, last.height * 0.05);
       g.inset = Math.round(sw * 0.05);
     }
-    c = g.c; g.speed0 = g.scr ? Math.max((g.padY - g.fT) / 1.83, 175) : (g.padY - g.fT) / 2.1;   // en las pantallas, el campo es pequeño: más vivo                    // más lento y tranquilo al empezar
+    c = g.c; g.speed0 = g.scr ? Math.max((g.padY - g.fT) / 1.743, 184) : (g.padY - g.fT) / 2.1;   // en las pantallas, el campo es pequeño: más vivo                    // más lento y tranquilo al empezar
     R.cv.width = Math.round(W * dpr); R.cv.height = Math.round(H * dpr); R.cv.style.width = W + 'px'; R.cv.style.height = H + 'px';
     R.snap = await snapshotUI(W, H, dpr); if (rompe !== R) return;
     R.snapD = R.snap.getContext('2d').getImageData(0, 0, R.snap.width, R.snap.height).data;
@@ -1471,7 +1471,7 @@
     R.cracks = []; R.frags = []; R.fx = []; R.parts = [];
     // al cambiar de tamaño se vuelve a romper lo que ya estaba roto (en coordenadas de la consola)
     const ds = el.ds.getBoundingClientRect(); R.dsR = ds;
-    const old = R.erased; R.erased = []; R.cells = []; R.rise = null;
+    const old = R.erased; R.erased = []; R.cells = []; R.rise = null; R.pile = {};
     old.forEach(p => { const X = ds.left + p.u * ds.width, Y = ds.top + p.v * ds.height; eraseCell(Math.floor(X / c), Math.floor(Y / c), true); });
     R.hitR = Math.max(R.topOnly ? 1.6 : 0, Math.sqrt(total * 0.9 / ({ 1: 55, 2: 30, 3: 55 }[R.v]) / Math.PI));   // tamaño de cada impacto: partidas cortas en cualquier pantalla
     if (R.px == null) R.px = (g.fL + g.fR) / 2;
@@ -1506,7 +1506,7 @@
       if (!solidAt(i, j)) continue;
       // como en el vídeo de referencia: cada píxel, del tamaño exacto de la rejilla, se suelta y cae entero, sin desvanecerse
       const col = R.topOnly && !snapDiff(i * c + c / 2, j * c + c / 2) ? null : snapC(i * c + c / 2, j * c + c / 2);
-      if (col && R.parts.length < 6000) R.parts.push({ x: i * c, y: j * c, s: c, c: col, vx: (i * c + c / 2 - x) * 0.8 + (Math.random() * 2 - 1) * 25, vy: -60 - Math.random() * 90, g: 900, life: 9 });
+      if (col && R.parts.length < 6000) R.parts.push({ i, j, x: i * c, y: j * c, s: c, c: col, vx: (i * c + c / 2 - x) * 0.8 + (Math.random() * 2 - 1) * 25, vy: -60 - Math.random() * 90, g: 900, life: 9 });
       eraseCell(i, j); n++;
     }
     if (!R.mute) sfx('rpix'); return n;
@@ -1633,7 +1633,7 @@
       for (let j = g.rows - 1; j >= 0; j--) for (let i = 0; i < g.cols; i++) if (R.topOnly ? solidAt(i, j) : g.scr ? (solidAt(i, j) || inScr(i, j)) : anyInk(i, j)) {
         const col = g.scr && !R.topOnly && !snapInk(i * c + c / 2, j * c + c / 2) ? null : snapC(i * c + c / 2, j * c + c / 2);
         if (!R.topOnly) { R.dx.fillStyle = '#fff'; R.dx.fillRect(i * c - 0.5, j * c - 0.5, c + 1, c + 1); }   // las pantallas quedan en blanco
-        if (col) R.parts.push({ x: i * c, y: j * c, s: c, c: col, vx: 0, vy: 0, g: 900, life: 9, wait: (g.rows - j) * 0.012 + Math.random() * 0.08 });
+        if (col) R.parts.push({ i, j, x: i * c, y: j * c, s: c, c: col, vx: 0, vy: 0, g: 900, life: 9, wait: (g.rows - j) * 0.012 + Math.random() * 0.08 });
         eraseCell(i, j);
       }
     }
@@ -1646,9 +1646,11 @@
   function rebuild(then) {
     const R = rompe; if (!R || R.phase === 'rebuild') return;
     if (!R.cells || !R.cells.length || !R.snap) { then(); return; }
-    R.phase = 'rebuild'; R.ball = null; R.lost = false; R.parts = []; hideMsg();
+    const from = new Map(R.parts.filter(p => p.i != null).map(p => [p.j * 100000 + p.i, p]));
+    R.phase = 'rebuild'; R.ball = null; R.lost = false; R.parts = []; R.pile = {}; hideMsg();
     const g = R.geo, now = performance.now(), n = R.cells.length;
-    R.rise = R.cells.map(([i, j], k) => ({ i, j, y0: g.fB - g.c * (1 + Math.random() * 3), t0: now + Math.random() * 450, dur: 520 + Math.random() * 260, done: false }));
+    R.rise = R.cells.map(([i, j]) => { const p = from.get(j * 100000 + i);
+      return { i, j, x0: p ? p.x : i * g.c, y0: p ? p.y : g.fB - g.c * (1 + Math.random() * 2), a0: p ? 1 : 0, t0: now + Math.random() * 380, dur: 600 + Math.random() * 300, done: false }; });
     R.riseEnd = now + 450 + 780 + 60; R.riseThen = then;
     sfx('rgo');
   }
@@ -1664,8 +1666,22 @@
     if (R.keys.l || R.keys.r) R.target = R.px + (R.keys.r - R.keys.l) * (g.fR - g.fL) * 1.3 * dt;
     if (R.target != null) R.px += (R.target - R.px) * Math.min(1, dt * 16);
     R.px = Math.max(g.fL + g.inset + g.padW / 2, Math.min(g.fR - g.inset - g.padW / 2, R.px));
-    for (const p of R.parts) { if (p.wait > 0) { p.wait -= dt; continue; } p.vy += p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt; }
-    R.parts = R.parts.filter(p => p.life > 0 && p.y < g.H + 10);
+    for (const p of R.parts) {
+      if (p.rest) continue;
+      if (p.wait > 0) { p.wait -= dt; continue; }
+      p.vy += p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+      if (R.topOnly) {
+        // rebota en los lados y se apila en el suelo de la pantalla, columna a columna
+        if (p.x < g.fL) { p.x = g.fL; p.vx = Math.abs(p.vx) * 0.4; } if (p.x > g.fR - p.s) { p.x = g.fR - p.s; p.vx = -Math.abs(p.vx) * 0.4; }
+        const nC = Math.max(1, Math.floor((g.fR - g.fL) / p.s)), H = k => k < 0 || k >= nC ? 1e9 : (R.pile[k] || 0);
+        let col = Math.max(0, Math.min(nC - 1, Math.floor((p.x + p.s / 2 - g.fL) / p.s)));
+        // como arena: si al lado hay hueco más bajo, se desliza hacia allí
+        for (let s = 0; s < nC; s++) { const l = H(col - 1), r = H(col + 1), h = H(col); if (Math.min(l, r) >= h) break; col += l < r || (l === r && Math.random() < 0.5) ? -1 : 1; }
+        const land = g.fB - (H(col) + 1) * p.s;
+        if (p.vy > 0 && p.y >= land) { p.y = land; p.x = g.fL + col * p.s; p.rest = true; R.pile[col] = (R.pile[col] || 0) + 1; }
+      } else p.life -= dt;
+    }
+    R.parts = R.parts.filter(p => p.rest || (p.life > 0 && p.y < g.H + 10));
     // trozos con gravedad: caen, giran y rebotan en el suelo (la línea del marcador)
     const floor = g.H - g.hudH;
     for (const f of R.frags) {
@@ -1772,9 +1788,9 @@
       for (const q of R.rise) {
         const k = (now - q.t0) / q.dur; if (k < 0) continue;
         if (k >= 1) { if (!q.done) { q.done = true; R.dx.clearRect(q.i * c - 0.5, q.j * c - 0.5, c + 1, c + 1); } continue; }
-        const e2 = 1 - Math.pow(1 - k, 3), y = q.y0 + (q.j * c - q.y0) * e2;
-        x.globalAlpha = Math.min(1, k * 4);   // aparecen dentro de la pantalla, desde el fondo, y suben a su sitio
-        x.drawImage(R.snap, q.i * c * d, q.j * c * d, c * d, c * d, q.i * c, y, c, c);
+        const e2 = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2, y = q.y0 + (q.j * c - q.y0) * e2, xx = q.x0 + (q.i * c - q.x0) * e2;
+        x.globalAlpha = q.a0 ? 1 : Math.min(1, k * 4);   // aparecen dentro de la pantalla, desde el fondo, y suben a su sitio
+        x.drawImage(R.snap, q.i * c * d, q.j * c * d, c * d, c * d, xx, y, c, c);
         x.globalAlpha = 1;
       }
     }
