@@ -1269,9 +1269,9 @@
      Nada de la web se toca: un lienzo encima tapa con blanco lo que se rompe. Al salir se quita y todo queda igual.
      --------------------------------------------------------------- */
   const ROMPE_TX = {
-    es: { start: 'Rompe lo que puedas.', lost: 'Bueno, tampoco estaban tan mal las campañas.', won: 'Enhorabuena. Te has cargado mi porfolio.',
+    es: { start: 'Rompe lo que puedas.', lost: 'Bueno, tampoco estaban tan mal las campañas.', won: 'Grats por cargarte mi porfolio. Maja. O majo.',
           again: 'Volver a jugar', back: 'Volver al porfolio', score: 'Puntos', lives: 'Vidas', best: 'Récord', exit: 'Salir' },
-    en: { start: 'Break what you can.', lost: 'Well, the campaigns weren’t that bad.', won: 'Congratulations. You’ve wrecked my portfolio.',
+    en: { start: 'Break what you can.', lost: 'Well, the campaigns weren’t that bad.', won: 'Grats on wrecking my portfolio. Nice one.',
           again: 'Play again', back: 'Back to portfolio', score: 'Score', lives: 'Lives', best: 'Best', exit: 'Exit' }
   };
   const rt = k => (ROMPE_TX[lang] || ROMPE_TX.es)[k];
@@ -1286,189 +1286,303 @@
     rgo:   n => { tone(523, n, 0.04, 'square', 0.022); tone(784, n + 0.05, 0.06, 'square', 0.022); }
   };
   const BEST_KEY = 'rompe.best';
+  /* Tres versiones de prueba sobre el menú tal cual: ?rompe=1 píxel · 2 rotura · 3 error. Se recuerda la elegida.
+     Nada se mueve: un lienzo encima pinta el daño (blanco, grietas, fallos) sobre la interfaz real. */
+  const RV_Q = new URLSearchParams(location.search).get('rompe');
+  if (/^[1-5]$/.test(RV_Q || '')) localStorage.setItem('rompe.v', RV_Q);
   let rompe = null;
+
+  // sonidos del juego, del mismo estilo «Tacto» que la web (clics y golpes físicos)
+  Object.assign(ROMPE_SFX, {
+    rpad:  n => { tick(n, 2600, 0.07, 0.012); thump(n, 130, 0.06, 0.05); },
+    rwall: n => tick(n, 4200, 0.035, 0.008),
+    rpix:  n => { tick(n, vary(3800, 0.15), 0.06, 0.01); tick(n + 0.025, vary(5200, 0.15), 0.03, 0.006); },
+    rcrack: n => { tick(n, 2000, 0.09, 0.02); thump(n, 210, 0.05, 0.04); },
+    rbreak: n => { noise(n, 0.09, 0.09, 1500, 0.8); tick(n + 0.01, 3000, 0.08, 0.02); thump(n, 95, 0.08, 0.08); [0.06, 0.11, 0.17].forEach(d => tick(n + d, vary(4600, 0.2), 0.03, 0.006)); },
+    rdrop: n => tick(n, vary(3200, 0.25), 0.025, 0.007),
+    rglitch: n => { const f = vary(140, 0.3); tone(f, n, 0.06, 'square', 0.02, f * vary(2.5, 0.4)); noise(n, 0.05, 0.05, vary(5000, 0.3), 3); tick(n + 0.04, 1800, 0.05, 0.01); },
+    rlose: n => { thump(n, 120, 0.09, 0.1); thump(n + 0.14, 90, 0.09, 0.14); },
+    rwin:  n => [0, 0.08, 0.16, 0.24].forEach((d, i) => tick(n + d, 2400 + i * 700, 0.07, 0.012)),
+    rover: n => { thump(n, 110, 0.09, 0.12); thump(n + 0.16, 80, 0.09, 0.18); },
+    rgo:   n => { tick(n, 3000, 0.06, 0.01); tick(n + 0.07, 4200, 0.05, 0.008); }
+  });
 
   function openRompe() {
     if (rompe || state.busy) return;
     const R = rompe = {
-      on: true, score: 0, lives: 3, best: +(localStorage.getItem(BEST_KEY) || 0), combo: 0,
-      bricks: [], parts: [], broken: [], phase: 'intro', keys: { l: false, r: false }, raf: 0, last: 0,
-      saved: { tr: el.ds.style.transform, to: el.ds.style.transformOrigin, tn: el.ds.style.transition, sx: scrollX, sy: scrollY }
+      v: +(localStorage.getItem('rompe.v') || 5) >= 4 ? 1 : +(localStorage.getItem('rompe.v') || 5), scr: +(localStorage.getItem('rompe.v') || 5) >= 4, topOnly: (localStorage.getItem('rompe.v') || '5') === '5', score: 0, lives: 3, best: +(localStorage.getItem(BEST_KEY) || 0), combo: 0,
+      parts: [], frags: [], fx: [], cracks: [], erased: [], phase: 'intro', keys: { l: false, r: false }, raf: 0, last: 0, sy: scrollY
     };
     sfx('rgo');
-    scrollTo(0, 0);
     document.documentElement.classList.add('rompe-on');
+    document.documentElement.classList.toggle('rompe-min', R.topOnly);   // pantalla de arriba: sin marcador ni textos
     stylus.hide(true);
-    // lienzo, marcador y mensajes (con la letra y los colores de la web)
     R.cv = document.createElement('canvas'); R.cv.className = 'rompe-cv'; R.cv.setAttribute('aria-hidden', 'true');
     R.hud = document.createElement('div'); R.hud.className = 'rompe-hud';
-    R.hud.innerHTML = `<div class="rh-left"><span>${esc(rt('score'))} <b class="rh-score">0</b></span><span>${esc(rt('lives'))} <b class="rh-lives"></b></span><span>${esc(rt('best'))} <b class="rh-best"></b></span></div><button type="button" class="rh-exit">${esc(rt('exit'))}</button>`;
-    R.msg = document.createElement('div'); R.msg.className = 'rompe-msg'; R.msg.setAttribute('role', 'status');
-    document.body.append(R.cv, R.hud, R.msg);
+    R.hud.innerHTML = `<div class="rh-left"><span>${esc(rt('score'))} <b class="rh-score">0</b></span><span>${esc(rt('lives'))} <b class="rh-lives"></b></span><span>${esc(rt('best'))} <b class="rh-best"></b></span></div><div class="rh-msg" role="status"></div><button type="button" class="rh-exit">${esc(rt('exit'))}</button>`;
+    document.body.append(R.cv, R.hud);
     R.ctx = R.cv.getContext('2d');
-    R.hud.querySelector('.rh-exit').addEventListener('click', () => closeRompe());
+    R.hud.querySelector('.rh-exit').addEventListener('click', () => rebuild(closeRompe));
     paintHud();
-    // entrada: ratón, dedo y teclado (el teclado de la web queda en pausa mientras se juega)
-    R.onMove = e => { if (R.geo) R.target = e.clientX; };
-    R.onDown = e => { if (R.geo) R.target = e.clientX; if (R.phase === 'ready') launch(); };
+    R.onMove = e => { R.target = e.clientX; };
+    // tocar «Minijuego» otra vez te saca: lo roto sube y se recompone
+    R.onDown = e => {
+      const mb = R.topOnly && $('.hot[data-menu="3"]', el.bottom), r = mb && mb.getBoundingClientRect();
+      if (r && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) { rebuild(closeRompe); return; }
+      R.target = e.clientX; if (R.phase === 'ready') launch();
+    };
     R.onKey = e => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const down = e.type === 'keydown';
-      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') R.keys.l = down;
-      else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') R.keys.r = down;
-      else if (down && e.key === 'Escape') closeRompe();
-      else if (down && (e.key === ' ' || e.key === 'Enter' || e.key === 'ArrowUp')) {
-        if (R.phase === 'ready') launch();
-        else if (R.phase === 'end' && document.activeElement && R.msg.contains(document.activeElement)) return;   // Enter normal en los botones del final
-        else if (R.phase === 'end') restartRompe();
-      } else if (e.key === 'Tab' && R.phase === 'end') return;
+      if (e.key === 'ArrowLeft') R.keys.l = down;
+      else if (e.key === 'ArrowRight') R.keys.r = down;
+      else if (down && e.key === 'Escape') rebuild(closeRompe);
+      else if (down && (e.key === ' ' || e.key === 'ArrowUp')) { if (R.phase === 'ready') launch(); }
+      else if (e.key === 'Enter' || e.key === 'Tab') { if (R.phase === 'end') return; }
       e.preventDefault(); e.stopImmediatePropagation();
     };
     R.cv.addEventListener('pointermove', R.onMove);
     R.cv.addEventListener('pointerdown', R.onDown);
     addEventListener('keydown', R.onKey, true); addEventListener('keyup', R.onKey, true);
-    R.onResize = () => { clearTimeout(R.rz); R.rz = setTimeout(relayout, 140); };
+    R.onResize = () => { clearTimeout(R.rz); R.rz = setTimeout(() => { if (rompe === R) build(); }, 160); };
     addEventListener('resize', R.onResize);
     R.onVis = () => { R.last = 0; };
     document.addEventListener('visibilitychange', R.onVis);
-    // la DS sube y se encoge para dejar sitio a la barra
-    layout(true).then(() => { if (rompe !== R) return; buildBricks(); placeBall(); showMsg(rt('start')); R.phase = 'ready'; R.readyAt = performance.now(); });
     R.raf = requestAnimationFrame(loop);
+    build().then(() => { if (rompe !== R) return; placeBall(); if (!R.topOnly) showMsg(rt('start')); R.phase = 'ready'; R.readyAt = performance.now(); R.intro = performance.now(); });
   }
 
-  // geometría: todo se calcula a partir del tamaño real de la ventana
-  function geometry() {
-    const W = innerWidth, H = innerHeight;
-    const hudH = rompe.hud.getBoundingClientRect().height || 44;
-    const unit = Math.min(W, H);
-    const bottom = Math.max(54, H * 0.085) + (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sb')) || 0);
-    const padY = H - bottom;
-    const zoneTop = hudH + 6, zoneH = (padY - zoneTop) * 0.6;
-    return {
-      W, H, hudH, padY, zoneTop, zoneH,
-      ballR: Math.max(3.5, Math.min(7, unit * 0.0085)),
-      padW: Math.max(70, Math.min(200, W * 0.17)), padH: Math.max(5, Math.min(9, unit * 0.009)),
-      speed0: (padY - zoneTop) / 1.2      // cruza el campo en ~1,2 s, en cualquier pantalla
+  /* --- Copia de la interfaz en un lienzo (para saber qué es sólido y de qué color es cada píxel) --- */
+  const loadImg = src => new Promise(res => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = src; });
+  const isTarget = n => n.closest && (n.closest('.cart3d') || n.closest('.nav-arrow'));
+  async function snapshotUI(W, H, dpr, bgOnly) {
+    const cv = document.createElement('canvas'); cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    const x = cv.getContext('2d', { willReadFrequently: true }); x.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const vis = n => { const cs = getComputedStyle(n); return cs.display !== 'none' && cs.visibility !== 'hidden' && +cs.opacity > 0.05 ? cs : null; };
+    const drawText = (n, cs) => {
+      x.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`; x.fillStyle = cs.color; x.textBaseline = 'middle';
+      for (const t of n.childNodes) {
+        if (t.nodeType !== 3) continue;
+        const s = t.textContent, re = /\S+/g; let m;
+        while ((m = re.exec(s))) {
+          const rg = document.createRange(); rg.setStart(t, m.index); rg.setEnd(t, m.index + m[0].length);
+          const r = rg.getClientRects()[0]; if (!r || !r.width) continue;
+          const w = cs.textTransform === 'uppercase' ? m[0].toUpperCase() : m[0];
+          x.fillText(w, r.left, r.top + r.height / 2);
+        }
+      }
     };
-  }
-  function layout(animate) {
-    const R = rompe, g = R.geo = geometry();
-    const dpr = Math.min(2, devicePixelRatio || 1);
-    R.cv.width = Math.round(g.W * dpr); R.cv.height = Math.round(g.H * dpr); R.dpr = dpr;
-    R.cv.style.width = g.W + 'px'; R.cv.style.height = g.H + 'px';
-    // medir la DS sin transformar y llevarla a la franja de arriba
-    el.ds.style.transition = 'none'; el.ds.style.transform = R.saved.tr; el.ds.style.transformOrigin = '0 0';
-    const r0 = el.ds.getBoundingClientRect();
-    const s = Math.min(1, g.zoneH / r0.height, (g.W * 0.96) / r0.width);
-    const tx = (g.W - r0.width * s) / 2 - r0.left, ty = g.zoneTop - r0.top;
-    const to = `translate(${tx}px, ${ty}px) scale(${s})`;
-    R.dsBox = { x: r0.left + tx, y: g.zoneTop, w: r0.width * s, h: r0.height * s };
-    // campo de juego: en pantallas anchas, una columna alrededor de la DS (si no, la pelota se pierde por los lados)
-    const fw = Math.min(g.W, Math.max(g.H * 0.9, R.dsBox.w * 1.5));
-    g.fx0 = (g.W - fw) / 2; g.fx1 = g.fx0 + fw; g.framed = fw < g.W - 4;
-    g.padW = Math.max(70, Math.min(200, fw * 0.17));
-    if (R.px == null) R.px = g.W / 2;
-    R.px = Math.max(g.fx0 + g.padW / 2, Math.min(g.fx1 - g.padW / 2, R.px)); R.target = R.px;
-    if (!animate || reduced()) { el.ds.style.transform = to; return Promise.resolve(); }
-    void el.ds.offsetWidth;
-    el.ds.style.transition = 'transform .42s cubic-bezier(.2,.8,.2,1)'; el.ds.style.transform = to;
-    R.intro = performance.now();
-    return wait(440);
-  }
-  function relayout() {
-    const R = rompe; if (!R) return;
-    // lo roto se guarda en coordenadas relativas a la DS: al cambiar de tamaño se rompe lo mismo
-    const b = R.dsBox, rel = R.bricks.filter(k => k.dead).map(k => ({ x: (k.x + k.w / 2 - b.x) / b.w, y: (k.y + k.h / 2 - b.y) / b.h }));
-    layout(false);
-    buildBricks();
-    const nb = R.dsBox;
-    rel.forEach(p => { const x = nb.x + p.x * nb.w, y = nb.y + p.y * nb.h; const k = R.bricks.find(q => !q.dead && x >= q.x && x < q.x + q.w && y >= q.y && y < q.y + q.h); if (k) k.dead = true; });
-    R.parts = [];
-    if (R.phase === 'play' || R.phase === 'ready') { placeBall(); R.phase = 'ready'; R.readyAt = performance.now(); }
-    if (R.phase === 'end') positionMsg();
-    checkWin();
+    const drawBox = async (n, cs, r) => {
+      const bg = cs.backgroundColor; if (bg && !/rgba\(0, 0, 0, 0\)|transparent/.test(bg)) { x.fillStyle = bg; x.fillRect(r.left, r.top, r.width, r.height); }
+      const u = cs.backgroundImage.match(/url\("?([^")]+)"?\)/);
+      if (u && !n.classList.contains('hw') && !n.classList.contains('dpad-face')) { const im = await loadImg(u[1]); if (im) { try { if (/100%/.test(cs.backgroundSize)) x.drawImage(im, r.left, r.top, r.width, r.height); else { x.fillStyle = x.createPattern(im, 'repeat'); x.save(); x.translate(r.left, r.top); x.fillRect(0, 0, r.width, r.height); x.restore(); } } catch (e) {} } }
+      ['Top', 'Right', 'Bottom', 'Left'].forEach(sd => {
+        const bw = parseFloat(cs[`border${sd}Width`]); if (!bw || cs[`border${sd}Style`] === 'none') return;
+        x.fillStyle = cs[`border${sd}Color`];
+        if (sd === 'Top') x.fillRect(r.left, r.top, r.width, bw); else if (sd === 'Bottom') x.fillRect(r.left, r.bottom - bw, r.width, bw);
+        else if (sd === 'Left') x.fillRect(r.left, r.top, bw, r.height); else x.fillRect(r.right - bw, r.top, bw, r.height);
+      });
+    };
+    const drawMedia = (n, r) => {
+      try {
+        const nw = n.naturalWidth || n.videoWidth || n.width, nh = n.naturalHeight || n.videoHeight || n.height; if (!nw || !nh) return;
+        const fit = getComputedStyle(n).objectFit; let w = r.width, h = r.height, ox = 0, oy = 0;
+        if (fit === 'contain' || fit === 'cover') { const k = fit === 'contain' ? Math.min(r.width / nw, r.height / nh) : Math.max(r.width / nw, r.height / nh); w = nw * k; h = nh * k; ox = (r.width - w) / 2; oy = (r.height - h) / 2; }
+        x.save(); x.beginPath(); x.rect(r.left, r.top, r.width, r.height); x.clip(); x.drawImage(n, r.left + ox, r.top + oy, w, h); x.restore();
+      } catch (e) {}
+    };
+    // 1) pantallas (debajo de la carcasa) · 2) la foto de la consola · 3) los textos de la barra
+    for (const scr of [el.top, el.bottom]) {
+      const sr = scr.getBoundingClientRect(); if (!sr.width) continue;
+      x.save(); x.beginPath(); x.rect(sr.left, sr.top, sr.width, sr.height); x.clip();
+      for (const n of [scr, ...scr.querySelectorAll('*')]) {
+        const cs = vis(n); if (!cs) continue;
+        const r = n.getBoundingClientRect(); if (!r.width || !r.height) continue;
+        if (n.tagName === 'svg' || n.closest('svg') || (bgOnly && isTarget(n))) continue;
+        if (n.classList.contains('slice')) {   // el canto del cartucho: su silueta en el gris de cada lámina
+          const u = (cs.getPropertyValue('--img') || getComputedStyle(n.closest('.cart3d')).getPropertyValue('--img')).match(/url\(['"]?([^'")]+)/), im = u && await loadImg(u[1]);
+          if (im) { const o = document.createElement('canvas'); o.width = Math.max(1, Math.ceil(r.width)); o.height = Math.max(1, Math.ceil(r.height)); const ox = o.getContext('2d'); ox.drawImage(im, 0, 0, o.width, o.height); ox.globalCompositeOperation = 'source-in'; ox.fillStyle = cs.backgroundColor; ox.fillRect(0, 0, o.width, o.height); x.drawImage(o, r.left, r.top, r.width, r.height); }
+          continue;
+        }
+        if (n.classList.contains('face')) {
+          const sp = n.closest('.spin'), m = sp && new DOMMatrix(getComputedStyle(sp).transform === 'none' ? undefined : getComputedStyle(sp).transform);
+          if (m && (m.m33 >= 0) !== n.classList.contains('front')) continue;
+        }
+        if (n.classList.contains('cart-shadow')) {
+          x.save(); const k = x.createRadialGradient(0, 0, 0, 0, 0, 1); k.addColorStop(0, `rgba(0,0,0,${.28 * +cs.opacity})`); k.addColorStop(1, 'rgba(0,0,0,0)');
+          x.translate(r.left + r.width / 2, r.top + r.height / 2); x.scale(r.width / 2, r.height / 2); x.fillStyle = k; x.beginPath(); x.arc(0, 0, 1, 0, Math.PI * 2); x.fill(); x.restore(); continue;
+        }
+        if (n.tagName === 'IMG' || n.tagName === 'VIDEO' || n.tagName === 'CANVAS') { drawMedia(n, r); continue; }
+        await drawBox(n, cs, r); drawText(n, cs);
+      }
+      x.restore();
+    }
+    const sh = el.shell.getBoundingClientRect(); if (sh.width && el.shell.complete) x.drawImage(el.shell, sh.left, sh.top, sh.width, sh.height);
+    $$('.topbar a, .topbar button, .topbar span').forEach(n => { const cs = vis(n); if (cs && n.offsetParent !== null) drawText(n, cs); });
+    return cv;
   }
 
-  /* Bloques: la DS se divide en una rejilla; cada celda toma los colores reales de lo que hay debajo
-     (la foto de la consola, la imagen de la pantalla, el texto o el fondo de cada botón). */
-  const imgCache = new WeakMap();
-  function pixelsOf(img) {
-    let c = imgCache.get(img);
-    if (c !== undefined) return c;
-    try {
-      const nw = img.naturalWidth || img.videoWidth || img.width, nh = img.naturalHeight || img.videoHeight || img.height;
-      if (!nw || !nh) throw 0;
-      const k = Math.min(1, 900 / Math.max(nw, nh)), w = Math.max(1, Math.round(nw * k)), h = Math.max(1, Math.round(nh * k));
-      const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
-      const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0, w, h);
-      c = { w, h, nw, nh, d: g.getImageData(0, 0, w, h).data };
-    } catch (e) { c = null; }
-    imgCache.set(img, c); return c;
-  }
-  function sampleImage(node, x, y) {
-    const p = pixelsOf(node); if (!p) return [40, 40, 40, 255];
-    const r = node.getBoundingClientRect(), fit = getComputedStyle(node).objectFit;
-    let bw = r.width, bh = r.height, ox = 0, oy = 0;
-    if (fit === 'contain' || fit === 'cover') {
-      const k = fit === 'contain' ? Math.min(r.width / p.nw, r.height / p.nh) : Math.max(r.width / p.nw, r.height / p.nh);
-      bw = p.nw * k; bh = p.nh * k; ox = (r.width - bw) / 2; oy = (r.height - bh) / 2;
+  async function build() {
+    const R = rompe, W = innerWidth, H = innerHeight, dpr = Math.min(2, devicePixelRatio || 1);
+    const hudH = Math.max(40, R.hud.getBoundingClientRect().height);
+    const unit = Math.min(W, H); let c = R.v === 1 ? Math.max(8, Math.min(16, Math.round(unit * 0.017))) : Math.max(4, Math.min(9, Math.round(unit * 0.0095)));   // en Píxel, píxeles grandes
+    const g = R.geo = {
+      W, H, dpr, hudH, c, cols: Math.ceil(W / c), rows: Math.ceil(H / c),
+      padY: H - hudH - Math.max(10, H * 0.016),
+      ballR: Math.max(3, Math.min(5.5, unit * 0.0065)),
+      padW: Math.max(70, Math.min(160, W * 0.13)), padH: Math.max(3, Math.min(5, unit * 0.005)),
+      fL: 0, fR: W, fT: 0, fB: H, inset: 0
+    };
+    // versión «solo pantallas»: el campo son las dos pantallas de la DS; la bisagra se cruza por detrás
+    if (R.scr) {
+      const a = el.top.getBoundingClientRect(), b = el.bottom.getBoundingClientRect(), sw = Math.min(a.width, b.width);
+      g.scr = R.topOnly ? [a] : [a, b]; g.fL = Math.max(a.left, b.left); g.fR = Math.min(a.right, b.right); g.fT = a.top; g.fB = R.topOnly ? a.bottom : b.bottom;
+      g.c = Math.max(8, Math.round(sw * (R.topOnly ? 0.04 : 0.028))); g.cols = Math.ceil(W / g.c); g.rows = Math.ceil(H / g.c);
+      g.ballR = Math.max(3.3, Math.min(6.6, sw * 0.0161)); g.padW = Math.max(44, sw * 0.22); g.padH = Math.max(3.15, Math.min(4.2, sw * 0.0126));
+      const last = R.topOnly ? a : b;
+      g.padY = last.bottom - g.padH - Math.max(6, last.height * 0.05);
+      g.inset = Math.round(sw * 0.05);
     }
-    const u = (x - r.left - ox) / bw, v = (y - r.top - oy) / bh;
-    if (u < 0 || v < 0 || u >= 1 || v >= 1) return null;
-    const i = (Math.floor(v * p.h) * p.w + Math.floor(u * p.w)) * 4;
-    return [p.d[i], p.d[i + 1], p.d[i + 2], p.d[i + 3]];
+    c = g.c; g.speed0 = g.scr ? Math.max((g.padY - g.fT) / 1.83, 175) : (g.padY - g.fT) / 2.1;   // en las pantallas, el campo es pequeño: más vivo                    // más lento y tranquilo al empezar
+    R.cv.width = Math.round(W * dpr); R.cv.height = Math.round(H * dpr); R.cv.style.width = W + 'px'; R.cv.style.height = H + 'px';
+    R.snap = await snapshotUI(W, H, dpr); if (rompe !== R) return;
+    R.snapD = R.snap.getContext('2d').getImageData(0, 0, R.snap.width, R.snap.height).data;
+    // pantalla de arriba: el fondo se queda; solo se rompen el cartucho, su sombra y las flechas
+    R.bg = null;
+    if (R.topOnly) { R.bg = await snapshotUI(W, H, dpr, true); if (rompe !== R) return; R.bgD = R.bg.getContext('2d').getImageData(0, 0, R.bg.width, R.bg.height).data; }
+    // rejilla de sólidos: una celda es interfaz si la copia tiene algo pintado ahí
+    const sol = new Uint8Array(g.cols * g.rows); let total = 0;
+    for (let j = 0; j < g.rows; j++) for (let i = 0; i < g.cols; i++) {
+      if ((j + 1) * c > g.padY - g.padH * 2) continue;          // la franja de la barra queda libre
+      if (g.scr && !g.scr.some(s => i * c >= s.left && (i + 1) * c <= s.right && j * c >= s.top && (j + 1) * c <= s.bottom)) continue;
+      let on = 0;
+      for (const [u, v] of (R.topOnly ? [[0.1, 0.1], [0.5, 0.1], [0.9, 0.1], [0.1, 0.5], [0.5, 0.5], [0.9, 0.5], [0.1, 0.9], [0.5, 0.9], [0.9, 0.9]] : [[0.25, 0.25], [0.75, 0.25], [0.5, 0.5], [0.25, 0.75], [0.75, 0.75]])) if (R.topOnly ? snapDiff(i * c + u * c, j * c + v * c) : g.scr ? snapInk(i * c + u * c, j * c + v * c) : snapA(i * c + u * c, j * c + v * c) > 14) on++;
+      if (on >= (R.topOnly ? 1 : 2)) { sol[j * g.cols + i] = 1; total++; }
+    }
+    // las flechas cuentan enteras (son finas y la copia no siempre coincide al píxel)
+    const vis = sol.slice(); R.vis = vis; R.leftVis = total;
+    // y todo el espacio que ocupan el cartucho (con su canto y su trasera), su sombra y las flechas: así nunca queda un resto que no se pueda tirar
+    if (R.topOnly) $$('.nav-arrow img, .cart3d .spin, .cart3d .face, .cart3d .slice, .cart-shadow', el.top).forEach(n => { const r = n.getBoundingClientRect(); if (!r.width) return;
+      for (let j = Math.floor((r.top - 1) / c); j <= Math.floor((r.bottom + 1) / c); j++) for (let i = Math.floor((r.left - 1) / c); i <= Math.floor((r.right + 1) / c); i++)
+        if (!sol[j * g.cols + i] && (j + 1) * c <= g.padY - g.padH * 2 && (n.tagName === 'IMG' || [-1, 0, 1].some(a => [-1, 0, 1].some(b => vis[(j + a) * g.cols + i + b])))) { sol[j * g.cols + i] = 1; total++; } });
+    R.sol = sol; R.total = total; R.left = total;
+    R.dmg = document.createElement('canvas'); R.dmg.width = R.cv.width; R.dmg.height = R.cv.height;
+    R.dx = R.dmg.getContext('2d'); R.dx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    R.cracks = []; R.frags = []; R.fx = []; R.parts = [];
+    // al cambiar de tamaño se vuelve a romper lo que ya estaba roto (en coordenadas de la consola)
+    const ds = el.ds.getBoundingClientRect(); R.dsR = ds;
+    const old = R.erased; R.erased = []; R.cells = []; R.rise = null;
+    old.forEach(p => { const X = ds.left + p.u * ds.width, Y = ds.top + p.v * ds.height; eraseCell(Math.floor(X / c), Math.floor(Y / c), true); });
+    R.hitR = Math.max(R.topOnly ? 1.6 : 0, Math.sqrt(total * 0.9 / ({ 1: 55, 2: 30, 3: 55 }[R.v]) / Math.PI));   // tamaño de cada impacto: partidas cortas en cualquier pantalla
+    if (R.px == null) R.px = (g.fL + g.fR) / 2;
+    R.px = Math.max(g.fL + g.inset + g.padW / 2, Math.min(g.fR - g.inset - g.padW / 2, R.px)); R.target = R.px;
+    if (R.ball) { placeBall(); if (R.phase === 'play') { R.phase = 'ready'; R.readyAt = performance.now(); } }
   }
-  const parseRGB = s => { const m = s.match(/[\d.]+/g); return m ? [+m[0], +m[1], +m[2], m[3] == null ? 1 : +m[3]] : null; };
-  function colorAt(x, y) {
-    for (const n of document.elementsFromPoint(x, y)) {
-      if (n === document.body || n === document.documentElement || n === el.stage) return null;
-      if (n.closest && (n.closest('.rompe-cv, .rompe-hud, .rompe-msg, .sound, .topbar, .stylus'))) continue;
-      const tag = n.tagName;
-      if (tag === 'IMG' || tag === 'VIDEO' || tag === 'CANVAS') {
-        const c = sampleImage(n, x, y);
-        if (c && c[3] > 110) return `rgb(${c[0]},${c[1]},${c[2]})`;
-        continue;
+  const snapA = (x, y) => { const R = rompe, d = R.geo.dpr, i = (Math.round(y * d) * R.snap.width + Math.round(x * d)) * 4; return R.snapD[i + 3] || 0; };
+  const snapC = (x, y) => { const R = rompe, d = R.geo.dpr, X = Math.min(R.snap.width - 1, Math.max(0, Math.round(x * d))), Y = Math.min(R.snap.height - 1, Math.max(0, Math.round(y * d))), i = (Y * R.snap.width + X) * 4, D = R.snapD;
+    if (D[i + 3] < 14) return null; if (D[i + 3] < 120) return 'rgb(222,222,222)'; const L = 0.299 * D[i] + 0.587 * D[i + 1] + 0.114 * D[i + 2]; return L > 240 ? '#dadada' : `rgb(${D[i]},${D[i + 1]},${D[i + 2]})`; };
+  // en las pantallas, el fondo blanco no cuenta: solo lo que tiene dibujo
+  const snapDiff = (x, y) => { const R = rompe, d = R.geo.dpr, i = (Math.round(y * d) * R.snap.width + Math.round(x * d)) * 4, A = R.snapD, B = R.bgD; return Math.abs(A[i] - B[i]) + Math.abs(A[i + 1] - B[i + 1]) + Math.abs(A[i + 2] - B[i + 2]) > 5; };
+  const snapInk = (x, y) => { const R = rompe, d = R.geo.dpr, i = (Math.round(y * d) * R.snap.width + Math.round(x * d)) * 4, D = R.snapD; return D[i + 3] > 100 && (D[i] + D[i + 1] + D[i + 2]) / 3 < 228; };
+  const solidAt = (i, j) => { const g = rompe.geo; return i >= 0 && j >= 0 && i < g.cols && j < g.rows && rompe.sol[j * g.cols + i] === 1; };
+  function eraseCell(i, j, quiet) {
+    const R = rompe, g = R.geo; if (!solidAt(i, j)) return false;
+    R.sol[j * g.cols + i] = 0; R.left--; if (R.vis && R.vis[j * g.cols + i]) { R.vis[j * g.cols + i] = 0; R.leftVis--; }
+    if (R.bg) { const d = g.dpr; R.dx.drawImage(R.bg, i * g.c * d, j * g.c * d, g.c * d, g.c * d, i * g.c, j * g.c, g.c, g.c); }   // debajo queda el fondo de la pantalla
+    else { R.dx.fillStyle = '#fff'; R.dx.fillRect(i * g.c - 0.5, j * g.c - 0.5, g.c + 1, g.c + 1); }
+    R.cells.push([i, j]);
+    const ds = R.dsR; R.erased.push({ u: ((i + 0.5) * g.c - ds.left) / ds.width, v: ((j + 0.5) * g.c - ds.top) / ds.height });
+    return true;
+  }
+
+  /* --- Versión 1 · PÍXEL: un círculo exacto de píxeles, con borde tramado, se deshace en polvo de sus colores --- */
+  const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+  function hitPixel(x, y) {
+    const R = rompe, g = R.geo, c = g.c, r = R.hitR * (0.85 + Math.random() * 0.3), ci = x / c, cj = y / c;
+    let n = 0;
+    for (let j = Math.floor(cj - r); j <= cj + r; j++) for (let i = Math.floor(ci - r); i <= ci + r; i++) {
+      const d = Math.hypot(i + 0.5 - ci, j + 0.5 - cj) / r; if (d > 1) continue;
+      if (d > 0.72 && (BAYER4[(j & 3) * 4 + (i & 3)] + 0.5) / 16 < (d - 0.72) / 0.28) continue;   // borde tramado
+      if (!solidAt(i, j)) continue;
+      // como en el vídeo de referencia: cada píxel, del tamaño exacto de la rejilla, se suelta y cae entero, sin desvanecerse
+      const col = R.topOnly && !snapDiff(i * c + c / 2, j * c + c / 2) ? null : snapC(i * c + c / 2, j * c + c / 2);
+      if (col && R.parts.length < 6000) R.parts.push({ x: i * c, y: j * c, s: c, c: col, vx: (i * c + c / 2 - x) * 0.8 + (Math.random() * 2 - 1) * 25, vy: -60 - Math.random() * 90, g: 900, life: 9 });
+      eraseCell(i, j); n++;
+    }
+    if (!R.mute) sfx('rpix'); return n;
+  }
+  /* --- Versión 2 · ROTURA: primero se agrieta; al segundo golpe salen trozos con la textura real que caen, giran y rebotan --- */
+  function hitBreak(x, y) {
+    const R = rompe, g = R.geo;
+    const k = R.cracks.find(q => Math.hypot(q.x - x, q.y - y) < q.r * 0.9 && !q.broken);
+    if (!k) {
+      const r = R.hitR * g.c * (0.9 + Math.random() * 0.3), cr = { x, y, r, lines: [] };
+      const n = 5 + (Math.random() * 3 | 0), dx = R.dx;
+      for (let a = 0; a < n; a++) {
+        let ang = (a / n) * Math.PI * 2 + Math.random() * 0.6, px = x, py = y; const pts = [[px, py]];
+        const L = r * (0.55 + Math.random() * 0.45), steps = 4;
+        for (let s = 0; s < steps; s++) { ang += (Math.random() - 0.5) * 0.7; px += Math.cos(ang) * L / steps; py += Math.sin(ang) * L / steps; pts.push([px, py]); }
+        cr.lines.push(pts);
       }
-      const cs = getComputedStyle(n);
-      if (cs.visibility === 'hidden' || +cs.opacity === 0) continue;
-      const hasText = [...n.childNodes].some(t => t.nodeType === 3 && t.textContent.trim());
-      if (hasText) return cs.color;
-      const bg = parseRGB(cs.backgroundColor);
-      if (bg && bg[3] > 0.15) return cs.backgroundColor;
+      // la grieta: una línea oscura con un filo claro, como el plástico al partirse
+      [['rgba(255,255,255,.75)', 1], ['rgba(20,20,20,.62)', 0]].forEach(([col, off]) => {
+        dx.strokeStyle = col; dx.lineWidth = 1; dx.beginPath();
+        cr.lines.forEach(p => { dx.moveTo(p[0][0] + off, p[0][1] + off); p.forEach(q => dx.lineTo(q[0] + off, q[1] + off)); });
+        dx.stroke();
+      });
+      R.cracks.push(cr); sfx('rcrack'); return 0;
     }
-    return null;
+    k.broken = true;
+    // la zona agrietada se parte en cuñas irregulares
+    const n = 5 + (Math.random() * 3 | 0), ang = [], rad = [];
+    for (let a = 0; a < n; a++) { ang.push((a / n) * Math.PI * 2 + (Math.random() - 0.5) * 0.5); rad.push(k.r * (0.85 + Math.random() * 0.35)); }
+    const radAt = t => { t = (t + Math.PI * 2) % (Math.PI * 2); for (let a = 0; a < n; a++) { const a0 = ang[a], a1 = a + 1 < n ? ang[a + 1] : ang[0] + Math.PI * 2; const tt = t < a0 ? t + Math.PI * 2 : t; if (tt >= a0 && tt < a1) { const f = (tt - a0) / (a1 - a0); return rad[a] * (1 - f) + rad[(a + 1) % n] * f; } } return rad[0]; };
+    const c = g.c, d = g.dpr;
+    for (let a = 0; a < n; a++) {
+      const a1 = a + 1 < n ? ang[a + 1] : ang[0] + Math.PI * 2, mid = (ang[a] + a1) / 2;
+      const poly = [[k.x, k.y], [k.x + Math.cos(ang[a]) * rad[a], k.y + Math.sin(ang[a]) * rad[a]], [k.x + Math.cos(mid) * radAt(mid), k.y + Math.sin(mid) * radAt(mid)], [k.x + Math.cos(a1) * rad[(a + 1) % n], k.y + Math.sin(a1) * rad[(a + 1) % n]]];
+      const xs = poly.map(p => p[0]), ys = poly.map(p => p[1]), bx = Math.floor(Math.min(...xs)), by = Math.floor(Math.min(...ys)), bw = Math.ceil(Math.max(...xs)) - bx + 1, bh = Math.ceil(Math.max(...ys)) - by + 1;
+      const f = document.createElement('canvas'); f.width = Math.max(1, bw * d); f.height = Math.max(1, bh * d);
+      const fx = f.getContext('2d'); fx.scale(d, d); fx.beginPath(); poly.forEach((p, i) => fx[i ? 'lineTo' : 'moveTo'](p[0] - bx, p[1] - by)); fx.closePath(); fx.clip();
+      fx.drawImage(R.snap, bx * d, by * d, bw * d, bh * d, 0, 0, bw, bh);
+      fx.drawImage(R.dmg, bx * d, by * d, bw * d, bh * d, 0, 0, bw, bh);          // con su grieta
+      // solo cuenta lo que aún era interfaz (no el blanco de un trozo ya roto)
+      const cx = xs.reduce((s, v) => s + v) / 4, cy = ys.reduce((s, v) => s + v) / 4, out = Math.atan2(cy - k.y, cx - k.x);
+      R.frags.push({ cv: f, w: bw, h: bh, ox: cx - bx, oy: cy - by, x: cx, y: cy, vx: Math.cos(out) * (60 + Math.random() * 140), vy: Math.sin(out) * 80 - 140 - Math.random() * 120, a: 0, va: (Math.random() - 0.5) * 12, life: 2.2, bounces: 0 });
+    }
+    let m = 0;
+    const r0 = Math.max(...rad);
+    for (let j = Math.floor((k.y - r0) / c); j <= (k.y + r0) / c; j++) for (let i = Math.floor((k.x - r0) / c); i <= (k.x + r0) / c; i++) {
+      const X = (i + 0.5) * c - k.x, Y = (j + 0.5) * c - k.y; if (Math.hypot(X, Y) <= radAt(Math.atan2(Y, X)) && eraseCell(i, j)) m++;
+    }
+    // y el hueco: blanco limpio donde estaba la pieza
+    R.dx.save(); R.dx.beginPath(); for (let t = 0; t <= 64; t++) { const a = t / 64 * Math.PI * 2, rr = radAt(a); R.dx[t ? 'lineTo' : 'moveTo'](k.x + Math.cos(a) * rr, k.y + Math.sin(a) * rr); } R.dx.fillStyle = '#fff'; R.dx.fill(); R.dx.restore();
+    sfx('rbreak'); return m;
   }
-  function buildBricks() {
-    const R = rompe, b = R.dsBox;
-    // ~95 bloques (rectangulares, como en el juego clásico) para que la partida sea corta
-    const A = (b.w * b.h) / 95, bw0 = Math.sqrt(A * 2);
-    const cols = Math.max(4, Math.round(b.w / bw0)), rows = Math.max(4, Math.round(b.h / (bw0 / 2)));
-    const cw = b.w / cols, ch = b.h / rows, SX = 5, SY = 3;
-    document.documentElement.classList.add('rompe-probe');      // durante la medición, todo dentro de la DS responde a elementsFromPoint
-    R.cv.style.display = 'none';
-    const bricks = [];
-    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
-      const x = b.x + i * cw, y = b.y + j * ch, cols6 = [];
-      let hits = 0;
-      for (let v = 0; v < SY; v++) for (let u = 0; u < SX; u++) {
-        const c = colorAt(x + (u + 0.5) * cw / SX, y + (v + 0.5) * ch / SY);
-        cols6.push(c); if (c) hits++;
+  /* --- Versión 3 · ERROR: franjas que se desplazan, se desdoblan en color y pierden información --- */
+  function hitGlitch(x, y) {
+    const R = rompe, g = R.geo, c = g.c, d = g.dpr;
+    const rowsN = Math.max(2, Math.round(R.hitR * 0.7)), half = R.hitR * 1.6;
+    const j0 = Math.floor(y / c) - (rowsN >> 1);
+    let n = 0;
+    for (let j = j0; j < j0 + rowsN; j++) {
+      // cada fila se corta a una longitud distinta: el texto pierde letras y las imágenes se deshacen en líneas
+      const a = x / c - half * (0.4 + Math.random() * 0.9), b = x / c + half * (0.4 + Math.random() * 0.9);
+      const y0 = j * c, X0 = Math.floor(a) * c, wpx = (Math.ceil(b) - Math.floor(a)) * c;
+      if (wpx > 0 && R.fx.length < 60) {
+        const strip = document.createElement('canvas'); strip.width = Math.max(1, wpx * d); strip.height = Math.max(1, c * d);
+        const sx = strip.getContext('2d'); sx.drawImage(R.snap, X0 * d, y0 * d, wpx * d, c * d, 0, 0, wpx * d, c * d);
+        R.fx.push({ cv: strip, x: X0, y: y0, w: wpx, h: c, t: 0, dur: 0.22 + Math.random() * 0.2, shift: (Math.random() < 0.5 ? -1 : 1) * (c * (1 + Math.random() * 4)) });
       }
-      if (hits >= SX * SY * 0.4) bricks.push({ x, y, w: cw, h: ch, i, j, cols: cols6.map(c => lighten(c)), dead: false });
+      for (let i = Math.floor(a); i < Math.ceil(b); i++) if (eraseCell(i, j)) n++;
+      // a veces queda un resto: una línea fina de la interfaz, desplazada para siempre
+      if (Math.random() < 0.45) {
+        const off = (Math.random() < 0.5 ? -1 : 1) * c * (1 + Math.random() * 3), hh = Math.max(1, Math.round(c / 3)), yy = y0 + Math.floor(Math.random() * (c - hh));
+        R.dx.drawImage(R.snap, X0 * d, yy * d, wpx * d, hh * d, X0 + off, yy, wpx, hh);
+      }
     }
-    // la sombra de la consola va con los bloques de abajo: si no, al romperlo todo quedaría una raya gris suelta
-    const at = new Set(bricks.map(k => k.i + ',' + k.j));
-    bricks.forEach(k => { let jj = k.j + 1; while (jj < rows && !at.has(k.i + ',' + jj)) { k.h += ch; jj++; } });
-    R.cv.style.display = '';
-    document.documentElement.classList.remove('rompe-probe');
-    R.bricks = bricks; R.cell = { SX, SY };
-  }
-  // el blanco de pantallas y botones se ve en gris claro al volar (si no, desaparecería sobre el fondo)
-  function lighten(c) {
-    if (!c) return null;
-    const v = parseRGB(c); if (!v) return c;
-    const L = (0.299 * v[0] + 0.587 * v[1] + 0.114 * v[2]) / 255;
-    return L > 0.93 ? '#d6d6d6' : `rgb(${v[0] | 0},${v[1] | 0},${v[2] | 0})`;
+    R.glitchUntil = performance.now() + 140;          // un parpadeo general de la interfaz
+    if (!R.mute) sfx('rglitch'); return n;
   }
 
   function placeBall() {
@@ -1477,7 +1591,7 @@
     R.speed = g.speed0;
   }
   function launch() {
-    const R = rompe, g = R.geo; if (!R.ball) return;
+    const R = rompe; if (!R.ball) return;
     const a = (-90 + (Math.random() * 2 - 1) * 28) * Math.PI / 180;
     R.ball.vx = Math.cos(a) * R.speed; R.ball.vy = Math.sin(a) * R.speed; R.ball.stuck = false;
     R.phase = 'play'; R.combo = 0; hideMsg(); sfx('rpad');
@@ -1485,152 +1599,194 @@
   function paintHud() {
     const R = rompe; if (!R) return;
     R.hud.querySelector('.rh-score').textContent = R.score;
-    R.hud.querySelector('.rh-lives').textContent = Math.max(0, R.lives);
+    R.hud.querySelector('.rh-lives').innerHTML = [0, 1, 2].map(k => `<i class="${k < R.lives ? 'on' : ''}"></i>`).join('');
     R.hud.querySelector('.rh-best').textContent = Math.max(R.best, R.score);
   }
-  function positionMsg() {
-    const R = rompe, g = R.geo, b = R.dsBox;
-    const top = b.y + b.h, mid = (top + g.padY) / 2;
-    R.msg.style.top = `${mid}px`;
-  }
   function showMsg(text, buttons) {
-    const R = rompe; positionMsg();
-    R.msg.innerHTML = `<p>${esc(text)}</p>${buttons ? `<div class="rm-btns"><button type="button" class="ds-btn" data-r="again">${esc(rt('again'))}</button><button type="button" class="ds-btn" data-r="back">${esc(rt('back'))}</button></div>` : ''}`;
-    R.msg.classList.add('on'); R.msg.classList.toggle('end', !!buttons);
+    const R = rompe, m = R.hud.querySelector('.rh-msg');
+    m.innerHTML = `<span>${esc(text)}</span>${buttons ? `<button type="button" class="rh-link" data-r="again">${esc(rt('again'))}</button><button type="button" class="rh-link" data-r="back">${esc(rt('back'))}</button>` : ''}`;
+    // en «solo pantallas» el mensaje va dentro de la pantalla de abajo
+    const g = R.geo; m.style.bottom = buttons && g && g.scr ? `calc(100% + ${Math.round(g.H - g.hudH - (g.scr[g.scr.length - 1].top + g.scr[g.scr.length - 1].height * 0.62))}px)` : '';
+    R.hud.classList.add('msg'); R.hud.classList.toggle('end', !!buttons);
     if (buttons) {
-      R.msg.querySelector('[data-r="again"]').addEventListener('click', restartRompe);
-      R.msg.querySelector('[data-r="back"]').addEventListener('click', () => closeRompe());
-      if (state.kbd) R.msg.querySelector('[data-r="again"]').focus({ preventScroll: true });
+      m.querySelector('[data-r="again"]').addEventListener('click', () => rebuild(restartRompe));
+      m.querySelector('[data-r="back"]').addEventListener('click', () => rebuild(closeRompe));
     }
   }
-  function hideMsg() { rompe.msg.classList.remove('on', 'end'); }
-
-  function shatter(k) {
-    const R = rompe, { SX, SY } = R.cell, pw = k.w / SX, ph = k.h / SY;
-    // cada muestra de color se parte en 2×2 píxeles que saltan y caen
-    for (let v = 0; v < SY; v++) for (let u = 0; u < SX; u++) {
-      const c = k.cols[v * SX + u]; if (!c) continue;
-      for (let q = 0; q < 4; q++) {
-        if (R.parts.length > 1600) R.parts.shift();
-        const x = k.x + u * pw + (q & 1) * pw / 2, y = k.y + v * ph + (q >> 1) * ph / 2;
-        const sz = Math.max(2, Math.round(Math.min(pw, ph) / 2));
-        R.parts.push({ x, y, s: sz, c, vx: (Math.random() * 2 - 1) * 90 + (x - (k.x + k.w / 2)) * 3, vy: -60 - Math.random() * 160, life: 0.7 + Math.random() * 0.5 });
-      }
-    }
-  }
-  function hitBrick(k) {
+  function hideMsg() { rompe.hud.classList.remove('msg', 'end'); }
+  function scoreHit(n) {
     const R = rompe;
-    k.dead = true; shatter(k);
     R.combo = Math.min(R.combo + 1, 6);
-    R.score += 10 * R.combo; paintHud();
-    R.speed = Math.min(R.geo.speed0 * 2.1, R.speed * 1.012);
-    sfx('rbrick');
-    checkWin();
-  }
-  function checkWin() {
-    const R = rompe;
-    if (R.phase !== 'end' && R.bricks.length && R.bricks.every(k => k.dead)) endRompe(true);
+    R.score += Math.max(1, Math.round(n / 3)) * R.combo; paintHud();
+    R.speed = Math.min(R.geo.speed0 * 1.6, R.speed * 1.006);
+    // pantalla de arriba: solo acaba cuando ya no queda nada a la vista
+    if (R.phase === 'play' && (R.topOnly ? R.leftVis <= 0 : R.left <= R.total * 0.1)) endRompe(true);
   }
   function endRompe(won) {
-    const R = rompe; R.phase = 'end'; R.ball = null;
+    const R = rompe; R.phase = 'end'; R.ball = null; R.endAt = performance.now(); R.lost = !won;
+    if (won && R.v === 1) {   // lo que queda se desploma de golpe, de abajo arriba, píxel a píxel
+      const g = R.geo, c = g.c;
+      // sin restos: cualquier celda con algo dibujado (sombra suave, letras finas) también se va
+      if (!g.scr) { R.dx.fillStyle = '#fff'; R.dx.fillRect(0, 0, g.W, g.H); }   // la página queda en blanco del todo
+      const anyInk = (i, j) => [0.15, 0.5, 0.85].some(u => [0.15, 0.5, 0.85].some(v => snapA((i + u) * c, (j + v) * c) > 0));
+      const inScr = (i, j) => g.scr.some(s => (i + 0.5) * c >= s.left && (i + 0.5) * c <= s.right && (j + 0.5) * c >= s.top && (j + 0.5) * c <= s.bottom);
+      for (let j = g.rows - 1; j >= 0; j--) for (let i = 0; i < g.cols; i++) if (R.topOnly ? solidAt(i, j) : g.scr ? (solidAt(i, j) || inScr(i, j)) : anyInk(i, j)) {
+        const col = g.scr && !R.topOnly && !snapInk(i * c + c / 2, j * c + c / 2) ? null : snapC(i * c + c / 2, j * c + c / 2);
+        if (!R.topOnly) { R.dx.fillStyle = '#fff'; R.dx.fillRect(i * c - 0.5, j * c - 0.5, c + 1, c + 1); }   // las pantallas quedan en blanco
+        if (col) R.parts.push({ x: i * c, y: j * c, s: c, c: col, vx: 0, vy: 0, g: 900, life: 9, wait: (g.rows - j) * 0.012 + Math.random() * 0.08 });
+        eraseCell(i, j);
+      }
+    }
     if (R.score > R.best) { R.best = R.score; try { localStorage.setItem(BEST_KEY, String(R.score)); } catch (e) {} }
-    paintHud();
-    sfx(won ? 'rwin' : 'rover');
-    showMsg(rt(won ? 'won' : 'lost'), true);
+    paintHud(); sfx(won ? 'rwin' : 'rover');
+    // el mensaje llega cuando ya se ha caído todo
+    // pantalla de arriba: sin textos; al acabar (tercera vida o todo roto) se recompone y sales
+    setTimeout(() => { if (rompe === R && R.phase === 'end') { if (R.topOnly) rebuild(closeRompe); else showMsg(rt(won ? 'won' : 'lost'), true); } }, R.topOnly ? (won ? 700 : 500) : won ? 1400 : 300);
   }
-  function restartRompe() {
+  function rebuild(then) {
+    const R = rompe; if (!R || R.phase === 'rebuild') return;
+    if (!R.cells || !R.cells.length || !R.snap) { then(); return; }
+    R.phase = 'rebuild'; R.ball = null; R.lost = false; R.parts = []; hideMsg();
+    const g = R.geo, now = performance.now(), n = R.cells.length;
+    R.rise = R.cells.map(([i, j], k) => ({ i, j, y0: g.fB - g.c * (1 + Math.random() * 3), t0: now + Math.random() * 450, dur: 520 + Math.random() * 260, done: false }));
+    R.riseEnd = now + 450 + 780 + 60; R.riseThen = then;
+    sfx('rgo');
+  }
+  async function restartRompe() {
     const R = rompe; if (!R) return;
-    R.score = 0; R.lives = 3; R.combo = 0; R.parts = [];
-    R.bricks.forEach(k => { k.dead = false; });
-    paintHud(); placeBall(); hideMsg();
-    showMsg(rt('start')); R.phase = 'ready'; R.readyAt = performance.now(); sfx('rgo');
+    R.score = 0; R.lives = 3; R.combo = 0; R.mute = false; R.lost = false; R.rise = null; R.erased = []; R.parts = []; R.frags = []; R.fx = [];
+    await build(); if (rompe !== R) return;
+    paintHud(); placeBall(); hideMsg(); if (!R.topOnly) showMsg(rt('start')); R.phase = 'ready'; R.readyAt = performance.now(); sfx('rgo');
   }
 
   function step(dt) {
     const R = rompe, g = R.geo;
-    // barra: sigue al ratón o al dedo; con flechas, a velocidad constante
-    if (R.keys.l || R.keys.r) R.target = R.px + (R.keys.r - R.keys.l) * g.W * 1.3 * dt;
-    if (R.target != null) R.px += (R.target - R.px) * Math.min(1, dt * 22);
-    R.px = Math.max(g.fx0 + g.padW / 2, Math.min(g.fx1 - g.padW / 2, R.px));
-    // partículas
-    for (const p of R.parts) { p.vy += 900 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt; }
-    R.parts = R.parts.filter(p => p.life > 0 && p.y < g.H + 20);
+    if (R.keys.l || R.keys.r) R.target = R.px + (R.keys.r - R.keys.l) * (g.fR - g.fL) * 1.3 * dt;
+    if (R.target != null) R.px += (R.target - R.px) * Math.min(1, dt * 16);
+    R.px = Math.max(g.fL + g.inset + g.padW / 2, Math.min(g.fR - g.inset - g.padW / 2, R.px));
+    for (const p of R.parts) { if (p.wait > 0) { p.wait -= dt; continue; } p.vy += p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt; }
+    R.parts = R.parts.filter(p => p.life > 0 && p.y < g.H + 10);
+    // trozos con gravedad: caen, giran y rebotan en el suelo (la línea del marcador)
+    const floor = g.H - g.hudH;
+    for (const f of R.frags) {
+      f.vy += 1500 * dt; f.x += f.vx * dt; f.y += f.vy * dt; f.a += f.va * dt; f.life -= dt;
+      if (f.y > floor - 4 && f.vy > 0 && f.bounces < 3) { f.y = floor - 4; f.vy *= -0.32; f.vx *= 0.7; f.va *= 0.6; f.bounces++; if (Math.abs(f.vy) > 60) sfx('rdrop'); }
+    }
+    R.frags = R.frags.filter(f => f.life > 0 && f.y < g.H + 200);
+    for (const e of R.fx) e.t += dt;
+    R.fx = R.fx.filter(e => e.t < e.dur);
     const B = R.ball; if (!B) return;
     if (B.stuck) {
       B.x = R.px; B.y = g.padY - g.ballR - 1;
-      if (R.phase === 'ready' && performance.now() - R.readyAt > 1600) launch();   // sale sola: no hace falta saber nada
+      if (R.phase === 'ready' && performance.now() - R.readyAt > 1600) launch();
       return;
     }
-    // avance en pasos cortos (nunca atraviesa un bloque aunque vaya rápida)
-    const dist = Math.hypot(B.vx, B.vy) * dt, n = Math.max(1, Math.ceil(dist / (g.ballR * 0.8)));
-    for (let s = 0; s < n && R.ball; s++) sub(dt / n);
+    const dist = Math.hypot(B.vx, B.vy) * dt, n = Math.max(1, Math.ceil(dist / (g.ballR * 0.7)));
+    for (let s = 0; s < n && R.ball && !R.ball.stuck; s++) if (sub(dt / n)) break;
   }
   function sub(dt) {
-    const R = rompe, g = R.geo, B = R.ball, r = g.ballR;
+    const R = rompe, g = R.geo, B = R.ball, r = g.ballR, c = g.c;
+    const ox = B.x, oy = B.y;
     B.x += B.vx * dt; B.y += B.vy * dt;
-    if (B.x < g.fx0 + r) { B.x = g.fx0 + r; B.vx = Math.abs(B.vx); sfx('rwall'); }
-    if (B.x > g.fx1 - r) { B.x = g.fx1 - r; B.vx = -Math.abs(B.vx); sfx('rwall'); }
-    if (B.y < g.hudH + r) { B.y = g.hudH + r; B.vy = Math.abs(B.vy); sfx('rwall'); }
-    // barra: el ángulo depende de dónde toca (y un poco de azar para que ninguna partida se repita)
+    if (B.x < g.fL + r) { B.x = g.fL + r; B.vx = Math.abs(B.vx); sfx('rwall'); }
+    if (B.x > g.fR - r) { B.x = g.fR - r; B.vx = -Math.abs(B.vx); sfx('rwall'); }
+    if (B.y < g.fT + r) { B.y = g.fT + r; B.vy = Math.abs(B.vy); sfx('rwall'); }
     const top = g.padY - g.padH / 2;
-    if (B.vy > 0 && B.y + r >= top && B.y - r <= top + g.padH && Math.abs(B.x - R.px) <= g.padW / 2 + r) {
+    if (B.vy > 0 && B.y + r >= top && oy + r <= top + g.padH + 2 && Math.abs(B.x - R.px) <= g.padW / 2 + r) {
       const off = Math.max(-1, Math.min(1, (B.x - R.px) / (g.padW / 2)));
       const a = (off * 62 + (Math.random() * 2 - 1) * 5) * Math.PI / 180;
-      R.speed = Math.min(g.speed0 * 2.1, R.speed * 1.02);
+      R.speed = Math.min(g.speed0 * 1.6, R.speed * 1.01);
       B.vx = Math.sin(a) * R.speed; B.vy = -Math.cos(a) * R.speed; B.y = top - r;
-      R.combo = 0; sfx('rpad'); return;
+      R.combo = 0; sfx('rpad'); return false;
     }
-    if (B.y - r > g.H) {     // se cae: una vida menos
+    if (B.y - r > g.fB) {
       R.lives--; paintHud(); sfx('rlose');
-      if (R.lives <= 0) { endRompe(false); return; }
+      if (R.lives <= 0) { endRompe(false); return true; }
       placeBall(); R.speed = Math.max(g.speed0, R.speed * 0.85); R.phase = 'ready'; R.readyAt = performance.now() - 700;
-      return;
+      return true;
     }
-    for (const k of R.bricks) {
-      if (k.dead) continue;
-      const cx = Math.max(k.x, Math.min(B.x, k.x + k.w)), cy = Math.max(k.y, Math.min(B.y, k.y + k.h));
-      const dx = B.x - cx, dy = B.y - cy;
-      if (dx * dx + dy * dy > r * r) continue;
-      // rebota por el lado con menos penetración
-      const ox = Math.min(B.x + r - k.x, k.x + k.w - (B.x - r)), oy = Math.min(B.y + r - k.y, k.y + k.h - (B.y - r));
-      if (ox < oy) B.vx = B.x < k.x + k.w / 2 ? -Math.abs(B.vx) : Math.abs(B.vx);
-      else B.vy = B.y < k.y + k.h / 2 ? -Math.abs(B.vy) : Math.abs(B.vy);
-      // pequeña variación y nunca demasiado horizontal
-      const sp = R.speed; let ang = Math.atan2(B.vy, B.vx) + (Math.random() * 2 - 1) * 0.035;
-      B.vx = Math.cos(ang) * sp; B.vy = Math.sin(ang) * sp;
-      if (Math.abs(B.vy) < sp * 0.32) { B.vy = Math.sign(B.vy || 1) * sp * 0.32; B.vx = Math.sign(B.vx) * Math.sqrt(sp * sp - B.vy * B.vy); }
-      hitBrick(k);
-      break;
-    }
+    // ¿toca interfaz? (celdas bajo la pelota)
+    const hit = (X, Y) => { for (let j = Math.floor((Y - r) / c); j <= Math.floor((Y + r) / c); j++) for (let i = Math.floor((X - r) / c); i <= Math.floor((X + r) / c); i++) if (solidAt(i, j)) return [i, j]; return null; };
+    const h = hit(B.x, B.y); if (!h) return false;
+    const hx = hit(B.x, oy), hy = hit(ox, B.y);
+    if (hx && !hy) B.vx = -B.vx; else if (hy && !hx) B.vy = -B.vy; else { B.vx = -B.vx; B.vy = -B.vy; }
+    B.x = ox; B.y = oy;
+    const sp = R.speed, ang = Math.atan2(B.vy, B.vx) + (Math.random() * 2 - 1) * 0.04;
+    B.vx = Math.cos(ang) * sp; B.vy = Math.sin(ang) * sp;
+    if (Math.abs(B.vy) < sp * 0.3) { B.vy = Math.sign(B.vy || -1) * sp * 0.3; B.vx = Math.sign(B.vx || 1) * Math.sqrt(sp * sp - B.vy * B.vy); }
+    const X = (h[0] + 0.5) * c, Y = (h[1] + 0.5) * c;
+    const n = R.v === 2 ? hitBreak(X, Y) : R.v === 3 ? hitGlitch(X, Y) : hitPixel(X, Y);
+    scoreHit(n || 1);
+    return true;
   }
   function draw() {
-    const R = rompe, g = R.geo, x = R.ctx, d = R.dpr;
-    x.setTransform(d, 0, 0, d, 0, 0); x.clearRect(0, 0, g.W, g.H);
-    // lo roto desaparece: queda el blanco de la página
-    x.fillStyle = '#fff';
-    for (const k of R.bricks) if (k.dead) x.fillRect(Math.floor(k.x) - 0.5, Math.floor(k.y) - 0.5, Math.ceil(k.w) + 1.5, Math.ceil(k.h) + 1.5);
-    if (g.framed) {   // los bordes del campo: dos líneas finas, del gris de las líneas de la web
-      x.fillStyle = '#c9c9c9';
-      x.fillRect(Math.round(g.fx0) - 1, g.hudH + 4, 1, g.H - g.hudH - 8); x.fillRect(Math.round(g.fx1), g.hudH + 4, 1, g.H - g.hudH - 8);
+    const R = rompe, g = R.geo, x = R.ctx, d = g.dpr, now = performance.now();
+    x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, R.cv.width, R.cv.height);
+    // parpadeo de error: unos bloques de la interfaz se copian desplazados durante un instante
+    if (R.v === 3 && R.glitchUntil > now) {
+      for (let k = 0; k < 5; k++) {
+        const h = g.c * (1 + Math.random() * 3), y = Math.random() * (g.padY - h), w = g.W * (0.2 + Math.random() * 0.5), X = Math.random() * (g.W - w);
+        x.drawImage(R.snap, X * d, y * d, w * d, h * d, (X + (Math.random() - 0.5) * g.c * 4) * d, y * d, w * d, h * d);
+      }
     }
-    for (const p of R.parts) { x.globalAlpha = Math.min(1, p.life * 2.2); x.fillStyle = p.c; x.fillRect(Math.round(p.x), Math.round(p.y), p.s, p.s); }
+    x.drawImage(R.dmg, 0, 0);
+    if (g.scr) { x.save(); x.beginPath(); g.scr.forEach(s => x.rect(s.left * d, s.top * d, s.width * d, s.height * d)); x.clip(); }
+    x.setTransform(d, 0, 0, d, 0, 0);
+    // franjas corruptas: saltan de sitio y se desdoblan en rojo y cian antes de desaparecer
+    for (const e of R.fx) {
+      const jump = Math.floor(e.t * 25) % 2 ? e.shift : -e.shift * 0.4;
+      x.globalAlpha = 1 - e.t / e.dur;
+      x.drawImage(e.cv, e.x + jump, e.y, e.w, e.h);
+      x.globalCompositeOperation = 'multiply'; x.fillStyle = 'rgba(255,0,80,.5)'; x.fillRect(e.x + jump + 2, e.y, e.w, e.h);
+      x.fillStyle = 'rgba(0,200,255,.35)'; x.fillRect(e.x + jump - 2, e.y, e.w, Math.max(1, e.h / 2)); x.globalCompositeOperation = 'source-over';
+    }
     x.globalAlpha = 1;
-    // la barra entra desde abajo al empezar
-    const k = R.intro ? Math.min(1, (performance.now() - R.intro) / 420) : 1, e = 1 - Math.pow(1 - k, 3);
-    const py = g.padY + (1 - e) * (g.H - g.padY + 20);
-    x.fillStyle = '#98a641';
-    x.fillRect(Math.round(R.px - g.padW / 2), Math.round(py - g.padH / 2), Math.round(g.padW), Math.round(g.padH));
-    x.fillStyle = 'rgba(0,0,0,.18)';
-    x.fillRect(Math.round(R.px - g.padW / 2), Math.round(py + g.padH / 2) - 1, Math.round(g.padW), 1);
-    if (R.ball) {
-      const s = Math.round(g.ballR * 2);
-      x.fillStyle = '#161616'; x.fillRect(Math.round(R.ball.x - g.ballR), Math.round(R.ball.y - g.ballR), s, s);
+    for (const f of R.frags) {
+      x.globalAlpha = Math.min(1, f.life * 2); x.save(); x.translate(f.x, f.y); x.rotate(f.a);
+      x.shadowColor = 'rgba(0,0,0,.18)'; x.shadowBlur = 4; x.shadowOffsetY = 2;
+      x.drawImage(f.cv, -f.ox, -f.oy, f.w, f.h); x.restore();
     }
+    x.globalAlpha = 1;
+    for (const p of R.parts) { x.fillStyle = p.c; x.fillRect(Math.round(p.x), Math.round(p.y), p.s, p.s); }
+    x.globalAlpha = 1;
+    // barra y pelota (entran desde abajo)
+    const k0 = R.intro ? Math.min(1, (now - R.intro) / 380) : 0, e = 1 - Math.pow(1 - k0, 3);
+    // al terminar, la barra se retira hacia abajo
+    const out = R.phase === 'end' ? Math.min(1, (now - R.endAt) / 350) : 0;
+    const py = g.padY + Math.max(1 - e, out) * (g.fB - g.padY + 20);
+    x.fillStyle = R.v === 1 ? (g.scr ? '#b4b4b4' : '#161616') : '#98a641';
+    if (R.v === 1) { x.beginPath(); x.roundRect(R.px - g.padW / 2, py - g.padH / 2, g.padW, g.padH, g.padH / 2); x.fill(); }
+    else if (R.v === 2) { x.beginPath(); x.roundRect(R.px - g.padW / 2, py - g.padH / 2, g.padW, g.padH, g.padH / 2); x.fill(); x.fillStyle = 'rgba(255,255,255,.35)'; x.fillRect(R.px - g.padW / 2 + g.padH / 2, py - g.padH / 2 + 1, g.padW - g.padH, 1); }
+    else x.fillRect(Math.round(R.px - g.padW / 2), Math.round(py - g.padH / 2), Math.round(g.padW), Math.round(g.padH));
+    if (R.ball && e > 0) {
+      const B = R.ball;
+      if (R.v !== 3) { x.fillStyle = g.scr ? '#86933a' : '#161616'; x.beginPath(); x.arc(B.x, B.y, g.ballR, 0, Math.PI * 2); x.fill(); }
+      else {
+        const s = Math.round(g.ballR * 2);
+        if (R.v === 3) { x.fillStyle = 'rgba(255,0,80,.55)'; x.fillRect(Math.round(B.x - g.ballR) - 2, Math.round(B.y - g.ballR), s, s); x.fillStyle = 'rgba(0,200,255,.55)'; x.fillRect(Math.round(B.x - g.ballR) + 2, Math.round(B.y - g.ballR), s, s); }
+        x.fillStyle = '#161616'; x.fillRect(Math.round(B.x - g.ballR), Math.round(B.y - g.ballR), s, s);
+      }
+    }
+    if (R.rise) {
+      const c = g.c;
+      for (const q of R.rise) {
+        const k = (now - q.t0) / q.dur; if (k < 0) continue;
+        if (k >= 1) { if (!q.done) { q.done = true; R.dx.clearRect(q.i * c - 0.5, q.j * c - 0.5, c + 1, c + 1); } continue; }
+        const e2 = 1 - Math.pow(1 - k, 3), y = q.y0 + (q.j * c - q.y0) * e2;
+        x.globalAlpha = Math.min(1, k * 4);   // aparecen dentro de la pantalla, desde el fondo, y suben a su sitio
+        x.drawImage(R.snap, q.i * c * d, q.j * c * d, c * d, c * d, q.i * c, y, c, c);
+        x.globalAlpha = 1;
+      }
+    }
+    // al perder, la pantalla se vela en blanco para que el mensaje se lea; lo que sobrevive se intuye debajo
+    if (R.lost && g.scr && !R.topOnly) { x.fillStyle = `rgba(255,255,255,${0.9 * Math.min(1, (now - R.endAt) / 300)})`; g.scr.forEach(s => x.fillRect(s.left, s.top, s.width, s.height)); }
+    if (g.scr) x.restore();
   }
   function loop(t) {
     const R = rompe; if (!R) return;
     const dt = R.last ? Math.min(1 / 30, (t - R.last) / 1000) : 0; R.last = t;
-    if (R.geo && R.bricks) { if (R.phase === 'play' || R.phase === 'ready' || R.phase === 'end') step(dt); draw(); }
+    if (R.geo && R.sol) { step(dt); draw(); }
+    if (R.rise && R.phase === 'rebuild' && t >= R.riseEnd) { const f = R.riseThen; R.rise = null; R.dx.save(); R.dx.setTransform(1, 0, 0, 1, 0, 0); R.dx.clearRect(0, 0, R.dmg.width, R.dmg.height); R.dx.restore(); R.cells = []; R.erased = []; f(); }
     R.raf = requestAnimationFrame(loop);
   }
   function closeRompe() {
@@ -1638,18 +1794,12 @@
     rompe = null; cancelAnimationFrame(R.raf); clearTimeout(R.rz);
     removeEventListener('keydown', R.onKey, true); removeEventListener('keyup', R.onKey, true);
     removeEventListener('resize', R.onResize); document.removeEventListener('visibilitychange', R.onVis);
-    R.cv.remove(); R.hud.remove(); R.msg.remove();
-    // la DS vuelve exactamente a su sitio
-    el.ds.style.transition = reduced() ? 'none' : 'transform .32s cubic-bezier(.2,.8,.2,1)';
-    el.ds.style.transform = R.saved.tr;
-    setTimeout(() => { el.ds.style.transition = R.saved.tn; el.ds.style.transformOrigin = R.saved.to; if (!el.ds.style.transform) el.ds.removeAttribute('style'); }, 360);
-    document.documentElement.classList.remove('rompe-on', 'rompe-probe');
+    R.cv.remove(); R.hud.remove();
+    document.documentElement.classList.remove('rompe-on', 'rompe-min');
     stylus.hide(false);
-    scrollTo(R.saved.sx, R.saved.sy);
     sfx('back');
   }
   Object.defineProperty(window, '__rompe', { get: () => rompe });   // solo para las pruebas automáticas
-  // si se navega a otra sección mientras se juega (atrás del navegador), el juego se cierra solo
   addEventListener('popstate', () => { if (rompe) closeRompe(); }, true);
 
   // «Minijuego»: de momento sin destino (solo suena y se hunde). Cuando haya enlace, va en content.json → minijuego.url

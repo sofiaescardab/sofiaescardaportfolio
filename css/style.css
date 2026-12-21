@@ -138,7 +138,8 @@ body.gated .intro-start { visibility: hidden; }
 .shell { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
 
 .screen { position: absolute; z-index: 1; overflow: hidden; container-type: size; background: #fff center / 100% 100% no-repeat; }
-.screen--top    { left: 29.2%; top: 7.8%;  width: 40.2%; height: 29.2%; background-image: url('../assets/img/fondo-top.webp'); }
+.screen--top    { left: 29.2%; top: 7.8%;  width: 40.2%; height: 29.2%; background: #fcfcfc; }   /* pantalla de arriba: blanco liso, sin cuadrícula (Sofía, dic 2026) */
+.scr.ui::before { display: none; }   /* sin rayado: pantallas de las ideas en blanco liso */
 .screen--bottom { left: 29.0%; top: 53.4%; width: 40.7%; height: 31.4%; background-image: url('../assets/img/fondo-bottom.webp'); }
 /* cristal hundido dentro de la carcasa: sombra interior muy suave */
 .screen::after {
@@ -712,12 +713,11 @@ body.m-mode .stage:has(.ds.crop-full) { overflow-x: clip; }
 
 /* ================= Minijuego «Rompe lo que puedas» (la web se convierte en el juego) ================= */
 html.rompe-on, html.rompe-on body { overflow: hidden !important; }
-html.rompe-on .topbar { opacity: 0; pointer-events: none; transition: opacity .2s; }
-html.rompe-probe #ds, html.rompe-probe #ds * { pointer-events: auto !important; }
 .rompe-cv { position: fixed; left: 0; top: 0; z-index: 95; touch-action: none; cursor: none; -webkit-user-select: none; user-select: none; }
-html.custom-cursor .rompe-hud, html.custom-cursor .rompe-hud *, html.custom-cursor .rompe-msg, html.custom-cursor .rompe-msg * { cursor: pointer !important; }
-.rompe-hud { position: fixed; inset: 0 0 auto 0; z-index: 96; height: calc(var(--bar) + var(--safe-t));
-  padding: var(--safe-t) max(18px, env(safe-area-inset-right)) 0 max(18px, env(safe-area-inset-left));
+html.custom-cursor .rompe-hud, html.custom-cursor .rompe-hud * { cursor: pointer !important; }
+/* el marcador va abajo, como una barra más de la web: arriba todo sigue en su sitio */
+.rompe-hud { position: fixed; inset: auto 0 0 0; z-index: 96; height: calc(var(--bar) + var(--safe-b)); background: #fff;
+  padding: 0 max(120px, calc(env(safe-area-inset-right) + 110px)) var(--safe-b) max(18px, env(safe-area-inset-left));
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
   font-size: var(--ui); line-height: var(--ds-s); text-transform: uppercase; color: var(--ink-soft); -webkit-font-smoothing: none;
   animation: fade-in .25s ease both; }
@@ -726,16 +726,37 @@ html.custom-cursor .rompe-hud, html.custom-cursor .rompe-hud *, html.custom-curs
 .rompe-hud .rh-exit { color: var(--ink-soft); padding: 8px 0; }
 .rompe-hud .rh-exit:hover { color: var(--ink); }
 .rompe-hud .rh-exit:active { color: var(--lime); }
-.rompe-msg { position: fixed; left: 0; right: 0; z-index: 96; transform: translateY(-50%); padding: 0 24px; text-align: center;
-  font-size: var(--ui); line-height: 1.25; color: var(--ink); -webkit-font-smoothing: none; opacity: 0; pointer-events: none; transition: opacity .2s; }
-.rompe-msg.on { opacity: 1; }
-.rompe-msg.end { pointer-events: auto; }
-.rompe-msg p { margin: 0 auto; max-width: 30em; text-wrap: balance; }
-.rompe-msg .rm-btns { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 16px; }
+.rompe-hud .rh-msg { position: absolute; left: 0; right: 0; bottom: calc(100% + 40px); display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; align-items: center;
+  padding: 0 16px; text-transform: none; color: var(--ink); text-align: center; opacity: 0; pointer-events: none; transition: opacity .2s; }
+.rompe-hud .rh-msg > span { padding: 2px 8px; text-shadow: 0 0 4px #fff, 0 0 2px #fff; }
+.rompe-hud.end .rh-msg > span { flex-basis: 100%; background: none; }
+.rompe-hud.end .rh-msg > span span, .rompe-hud.end .rh-msg > span { text-shadow: 0 0 6px #fff, 0 0 3px #fff; }
+.rompe-hud.msg .rh-msg { opacity: 1; }
+.rompe-hud.end .rh-msg { pointer-events: auto; }
 html.rompe-on .sound { position: fixed !important; z-index: 97 !important; left: auto !important; top: auto !important; transform: none !important;
-  right: max(18px, env(safe-area-inset-right)) !important; bottom: calc(6px + var(--safe-b)) !important; }
+  right: max(18px, env(safe-area-inset-right)) !important; bottom: calc(var(--safe-b) + (var(--bar) - 24px) / 2) !important; }
+/* «Rompe lo que puedas.» ocupa la propia barra un momento, en lugar del marcador */
+.rompe-hud.msg:not(.end) .rh-msg { top: 0; bottom: 0 !important; justify-content: flex-start; padding-left: inherit; }
+.rompe-hud.msg:not(.end) .rh-msg > span { padding: 0; }
+.rompe-hud .rh-left { transition: opacity .2s; }
+.rompe-hud.msg:not(.end) .rh-left { opacity: 0; }
+/* al empezar, el cartucho y su sombra se congelan justo en el giro en que estaban */
+html.rompe-on .cart3d .spin, html.rompe-on .cart3d .face, html.rompe-on .cart-shadow { animation-play-state: paused !important; }
+html.rompe-min .rompe-hud { display: none; }
+/* durante el juego la pantalla de arriba es un fondo plano: lo que se rompe deja el mismo fondo */
+html.rompe-min .screen--top { background: #fcfcfc !important; }
+html.rompe-min .screen--top .scr.ui::before { display: none; }
+/* las flechas dejan de parpadear para que siempre se puedan romper */
+html.rompe-min .nav-arrow img { animation: none !important; opacity: 1 !important; }
+/* vidas: tres puntos; final: enlaces de texto como los de la barra */
+.rompe-hud .rh-lives { display: inline-flex; gap: 5px; vertical-align: middle; margin-left: .5em; }
+.rompe-hud .rh-lives i { width: 6px; height: 6px; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--ink-soft); }
+.rompe-hud .rh-lives i.on { background: var(--ink); box-shadow: none; }
+.rompe-hud .rh-link { font: inherit; text-transform: uppercase; color: var(--ink-soft); padding: 8px 10px; background: none; border: 0; }
+.rompe-hud .rh-link:hover, .rompe-hud .rh-link:focus-visible { color: var(--ink); }
+.rompe-hud .rh-link:active { color: var(--lime); }
 @media (max-width: 560px) {
-  .rompe-hud { padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); }
+  .rompe-hud { padding-left: max(12px, env(safe-area-inset-left)); padding-right: 100px; }
   .rompe-hud .rh-left { gap: 12px; }
 }
 @media (max-width: 380px) { .rompe-hud { font-size: 13px; } .rompe-hud .rh-left { gap: 9px; } }
