@@ -1461,8 +1461,10 @@
       const last = R.topOnly ? a : b;
       g.padY = last.bottom - g.padH - Math.max(6, last.height * 0.05);
       g.inset = Math.round(sw * 0.05);
+      g.mob = isMobile(); g.wL = g.fL + (g.mob ? g.inset : 0); g.wR = g.fR - (g.mob ? g.inset : 0);
     }
-    c = g.c; g.speed0 = g.scr ? Math.max((g.padY - g.fT) / 1.743, 184) : (g.padY - g.fT) / 2.1;   // en las pantallas, el campo es pequeño: más vivo                    // más lento y tranquilo al empezar
+    if (g.wL == null) { g.wL = g.fL; g.wR = g.fR; }
+    c = g.c; g.speed0 = g.scr ? Math.max((g.padY - g.fT) / 1.743, 184) * (g.mob ? 0.95 : 1) : (g.padY - g.fT) / 2.1;   // en las pantallas, el campo es pequeño: más vivo                    // más lento y tranquilo al empezar
     R.cv.width = Math.round(W * dpr); R.cv.height = Math.round(H * dpr); R.cv.style.width = W + 'px'; R.cv.style.height = H + 'px';
     R.snap = await snapshotUI(W, H, dpr); if (rompe !== R) return;
     R.snapD = R.snap.getContext('2d').getImageData(0, 0, R.snap.width, R.snap.height).data;
@@ -1525,7 +1527,7 @@
       if (!solidAt(i, j)) continue;
       // como en el vídeo de referencia: cada píxel, del tamaño exacto de la rejilla, se suelta y cae entero, sin desvanecerse
       const col = R.topOnly && !snapDiff(i * c + c / 2, j * c + c / 2) ? null : snapC(i * c + c / 2, j * c + c / 2);
-      if (col && R.parts.length < 6000) R.parts.push({ i, j, x: i * c, y: j * c, s: c, c: col, vx: (i * c + c / 2 - x) * 0.8 + (Math.random() * 2 - 1) * 25, vy: -60 - Math.random() * 90, g: 900, life: R.topOnly ? 1.1 : 9, life0: R.topOnly ? 1.1 : 0 });
+      if (col && R.parts.length < 6000) R.parts.push({ i, j, x: i * c, y: j * c, s: c, c: col, vx: (i * c + c / 2 - x) * 1.6 + (Math.random() * 2 - 1) * 45, vy: -110 - Math.random() * 120, g: 1250, a: 0, va: (Math.random() * 2 - 1) * 7, life: R.topOnly ? 1.1 : 9, life0: R.topOnly ? 1.1 : 0 });
       eraseCell(i, j); n++;
     }
     if (!R.mute) sfx('rpix'); return n;
@@ -1670,7 +1672,7 @@
     R.phase = 'rebuild'; R.ball = null; R.lost = false; R.winText = null; R.parts = []; R.pile = {}; hideMsg();
     const g = R.geo, now = performance.now(), n = R.cells.length;
     R.rise = R.cells.map(([i, j]) => { const p = from.get(j * 100000 + i);
-      return { i, j, x0: p ? p.x : i * g.c, y0: p ? p.y : g.fB - g.c * (1 + Math.random() * 2), a0: p ? 1 : 0, t0: now + Math.random() * 380, dur: 600 + Math.random() * 300, done: false }; });
+      return { i, j, x0: p ? p.x : i * g.c + (Math.random() * 2 - 1) * g.c * 3, y0: p ? p.y : Math.min(g.fB - g.c, j * g.c + g.c * (3 + Math.random() * 5)), r0: p ? p.a || 0 : (Math.random() * 2 - 1) * 2.5, a0: p ? 1 : 0, t0: now + Math.random() * 300, dur: 650 + Math.random() * 250, done: false }; });
     R.riseEnd = now + 450 + 780 + 60; R.riseThen = then;
     sfx('rgo');
   }
@@ -1689,7 +1691,7 @@
     for (const p of R.parts) {
       if (p.rest) continue;
       if (p.wait > 0) { p.wait -= dt; continue; }
-      p.vy += p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+      p.vy += p.g * dt; p.vx *= 1 - 1.2 * dt; p.x += p.vx * dt; p.y += p.vy * dt; if (p.va) p.a += p.va * dt;
       p.life -= dt;
     }
     R.parts = R.parts.filter(p => p.rest || (p.life > 0 && p.y < g.H + 10));
@@ -1715,8 +1717,8 @@
     const R = rompe, g = R.geo, B = R.ball, r = g.ballR, c = g.c;
     const ox = B.x, oy = B.y;
     B.x += B.vx * dt; B.y += B.vy * dt;
-    if (B.x < g.fL + r) { B.x = g.fL + r; B.vx = Math.abs(B.vx); sfx('rwall'); }
-    if (B.x > g.fR - r) { B.x = g.fR - r; B.vx = -Math.abs(B.vx); sfx('rwall'); }
+    if (B.x < g.wL + r) { B.x = g.wL + r; B.vx = Math.abs(B.vx); sfx('rwall'); }
+    if (B.x > g.wR - r) { B.x = g.wR - r; B.vx = -Math.abs(B.vx); sfx('rwall'); }
     if (B.y < g.fT + r) { B.y = g.fT + r; B.vy = Math.abs(B.vy); sfx('rwall'); }
     const top = g.padY - g.padH / 2;
     if (B.vy > 0 && B.y + r >= top && oy + r <= top + g.padH + 2 && Math.abs(B.x - R.px) <= g.padW / 2 + r) {
@@ -1774,7 +1776,11 @@
       x.drawImage(f.cv, -f.ox, -f.oy, f.w, f.h); x.restore();
     }
     x.globalAlpha = 1;
-    for (const p of R.parts) { x.globalAlpha = p.life0 ? Math.max(0, p.life / p.life0) : 1; x.fillStyle = p.c; x.fillRect(Math.round(p.x), Math.round(p.y), p.s, p.s); }
+    for (const p of R.parts) {
+      x.globalAlpha = p.life0 ? Math.min(1, Math.max(0, p.life / (p.life0 * 0.55))) : 1; x.fillStyle = p.c;   // opaco al principio, se desvanece al final
+      if (p.a) { x.save(); x.translate(p.x + p.s / 2, p.y + p.s / 2); x.rotate(p.a); x.fillRect(-p.s / 2, -p.s / 2, p.s, p.s); x.restore(); }
+      else x.fillRect(Math.round(p.x), Math.round(p.y), p.s, p.s);
+    }
     x.globalAlpha = 1;
     // barra y pelota (entran desde abajo)
     const k0 = R.intro ? Math.min(1, (now - R.intro) / 380) : 0, e = 1 - Math.pow(1 - k0, 3);
@@ -1799,9 +1805,9 @@
       for (const q of R.rise) {
         const k = (now - q.t0) / q.dur; if (k < 0) continue;
         if (k >= 1) { if (!q.done) { q.done = true; R.dx.clearRect(q.i * c - 0.5, q.j * c - 0.5, c + 1, c + 1); } continue; }
-        const e2 = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2, y = q.y0 + (q.j * c - q.y0) * e2, xx = q.x0 + (q.i * c - q.x0) * e2;
-        x.globalAlpha = q.a0 ? 1 : Math.min(1, k * 4);   // aparecen dentro de la pantalla, desde el fondo, y suben a su sitio
-        x.drawImage(R.snap, q.i * c * d, q.j * c * d, c * d, c * d, xx, y, c, c);
+        const ey = 1 - Math.pow(1 - k, 3), ex = 1 - Math.pow(1 - k, 2), y = q.y0 + (q.j * c - q.y0) * ey, xx = q.x0 + (q.i * c - q.x0) * ex, rot = q.r0 * (1 - ey);
+        x.globalAlpha = q.a0 ? 1 : Math.min(1, k * 3.5);   // aparecen dentro de la pantalla, desde el fondo, y suben a su sitio
+        x.save(); x.translate(xx + c / 2, y + c / 2); x.rotate(rot); x.drawImage(R.snap, q.i * c * d, q.j * c * d, c * d, c * d, -c / 2, -c / 2, c, c); x.restore();
         x.globalAlpha = 1;
       }
     }
@@ -2149,7 +2155,8 @@
       { transform: 'none', opacity: 1 }
     ], { duration: 1100, easing: 'cubic-bezier(.5,0,.2,1)' });
   }
-  const INTRO_SRC = '/assets/video/opening.mp4#t=0.001';
+  // en el móvil, la misma intro más ligera (1,4 MB en vez de 2,5): arranca antes con datos móviles
+  const INTRO_SRC = (isMobile() ? '/assets/video/opening-m.mp4' : '/assets/video/opening.mp4') + '#t=0.001';
   /* «Pulsa para encender»: la DS espera en su funda (primer fotograma del vídeo) hasta que la persona toca.
      Ese toque es lo que permite al navegador reproducir el sonido de apertura. */
   function armIntro() {
@@ -2216,8 +2223,20 @@
     };
     v.preload = 'auto';
     if (!v.getAttribute('src')) v.src = INTRO_SRC;
-    if (v.readyState >= 4) begin(); else v.addEventListener('canplaythrough', () => begin(), { once: true });
+    // listo cuando puede llegar al final sin pararse (o ya está todo descargado)
+    const ready = () => v.readyState >= 4 || (v.duration > 0 && v.buffered.length && v.buffered.end(v.buffered.length - 1) >= v.duration - 0.2);
+    const check = () => { if (ready()) begin(); };
+    ['canplaythrough', 'progress', 'canplay', 'loadeddata'].forEach(ev => v.addEventListener(ev, check));
+    // si ya se puede empezar pero el navegador no termina de confirmarlo, empieza igual a los 3 s (el vigilante cubre los parones)
+    v.addEventListener('canplay', () => setTimeout(() => begin(), 3000), { once: true });
     v.addEventListener('error', () => finishIntro(false), { once: true });
+    check();
+    // iPhone: Safari no descarga el vídeo hasta que se le da al play. Se arranca en silencio y se para al momento
+    // (se sigue viendo la funda) para que cargue; si el móvil no deja reproducir (ahorro de batería), entra directo.
+    if (!started) {
+      const kick = v.play();
+      if (kick && kick.then) kick.then(() => { if (!started) { v.pause(); v.currentTime = 0; } check(); }, () => { if (!started && !state.introDone) finishIntro(false); });
+    }
   }
   /* Móvil en vertical: tu pantalla «Así no se coge la DS» invita a girarlo.
      Quien prefiera no girarlo tiene una opción pequeña para seguir en vertical (se recuerda en la sesión). */
