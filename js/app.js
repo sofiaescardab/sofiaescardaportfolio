@@ -1339,8 +1339,15 @@
       return null;
     };
     R.onDown = e => {
-      const go = exitAt(e); if (go) { rebuild(go); return; }
+      const go = exitAt(e);
+      if (go && e.pointerType === 'mouse') { rebuild(go); return; }
+      // con el dedo, salir es un toque corto; si arrastras para mover la barra, no sales
+      R.tap = go ? { x: e.clientX, y: e.clientY, t: performance.now(), go } : null;
       R.target = e.clientX; if (R.phase === 'ready') launch();
+    };
+    R.onUp = e => {
+      const q = R.tap; R.tap = null;
+      if (q && Math.hypot(e.clientX - q.x, e.clientY - q.y) < 12 && performance.now() - q.t < 350) rebuild(q.go);
     };
     R.onKey = e => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -1354,6 +1361,7 @@
     };
     R.cv.addEventListener('pointermove', R.onMove);
     R.cv.addEventListener('pointerdown', R.onDown);
+    R.cv.addEventListener('pointerup', R.onUp);
     addEventListener('keydown', R.onKey, true); addEventListener('keyup', R.onKey, true);
     R.onResize = () => { clearTimeout(R.rz); R.rz = setTimeout(() => { if (rompe === R) build(); }, 160); };
     addEventListener('resize', R.onResize);
