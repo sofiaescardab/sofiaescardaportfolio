@@ -228,7 +228,7 @@
      --------------------------------------------------------------- */
   const SHELL = {
     land: {
-      src: '/assets/img/ds.webp?v=6acbc55e',
+      src: '/assets/img/ds.webp?v=b2d89f4b',
       dpad: { x: 15.8, y: 64.8, w: 10.4, h: 10.6 },
       btn: { x: [82.7, 58.0], y: [77.8, 62.8], a: [87.0, 62.8], b: [82.7, 67.9] }, btnSize: [4.4, 4.5],
       start: [76.5, 79.5], select: [76.5, 84.8], smallSize: [2.9, 3.0],
@@ -284,7 +284,7 @@
     el.ds.classList.toggle('crop-full', full);
     document.body.classList.toggle('v-mode', mobile);
     document.body.classList.toggle('m-mode', mobile);
-    const src = (mobile && vertical && !full) ? '/assets/img/ds-v-m.webp?v=2' : SHELL[kind].src;
+    const src = (mobile && vertical && !full) ? '/assets/img/ds-v-m.webp?v=65197071' : SHELL[kind].src;
     if (!el.shell.getAttribute('src') || !el.shell.src.endsWith(src)) el.shell.src = src;
     if (kind !== shellKind) { shellKind = kind; buildHardware(); }
   }
@@ -373,32 +373,20 @@
   /* Premios: tus pegatinas, recortadas de tus diseños y pegadas en la tapa de la DS en el mismo sitio.
      Solo en la DS vertical completa (ordenador); en el móvil la DS va recortada y no hay sitio a los lados. */
   const STICKERS = {"education-pays": [{"src": "/assets/img/premios/education-pays-1.webp?v=79b8b4ff", "l": 17.969, "t": 11.546, "w": 8.281, "h": 7.314}], "darin": [{"src": "/assets/img/premios/darin-1.webp?v=0b3694a6", "l": 8.49, "t": 3.634, "w": 13.073, "h": 13.293}, {"src": "/assets/img/premios/darin-2.webp?v=d81d5269", "l": 73.906, "t": 10.488, "w": 14.479, "h": 24.333}, {"src": "/assets/img/premios/darin-3.webp?v=1e07c75f", "l": 11.302, "t": 17.755, "w": 12.917, "h": 10.994}, {"src": "/assets/img/premios/darin-4.webp?v=363f1245", "l": 8.125, "t": 30.865, "w": 11.094, "h": 9.614}], "disney-belleza": [{"src": "/assets/img/premios/disney-belleza-1.webp?v=9f4cf942", "l": 71.354, "t": 24.425, "w": 12.917, "h": 11.454}]};
-  /* En el móvil, versión reducida: solo el logotipo de cada festival, pegado en la tapa, bajo la pantalla de arriba.
-     En las secciones generales van los cuatro; en cada idea, solo los festivales que ha ganado esa idea. */
-  const STICKERS_M = {
-    ojo:  { src: '/assets/img/premios/movil-ojo.webp?v=22dbf1de',  l: 1.9,  t: 35.95, w: 10.6, r: -9 },
-    sol:  { src: '/assets/img/premios/movil-sol.webp?v=7c797013',  l: 12.1, t: 37.75, w: 8.7,  r: 7 },
-    adsm: { src: '/assets/img/premios/movil-adsm.webp?v=f20f5fd7', l: 76.3, t: 38.05, w: 8.5,  r: -6 },
-    fiap: { src: '/assets/img/premios/movil-fiap.webp?v=823a3bac', l: 83.7, t: 37.55, w: 13.6, r: 5 }
-  };
-  const FEST_M = { 'El Ojo de Iberoamérica': 'ojo', 'El Sol': 'sol', 'AD Social Media Awards': 'adsm', 'FIAP': 'fiap' };
-  function stickersMobile(r) {
-    if (r.name !== 'idea') return Object.values(STICKERS_M);
-    const won = new Set(((P.find(p => p.id === r.id) || {}).awards || []).map(a => FEST_M[a.festival]));
-    (STICKERS[r.id] ? ['ojo'] : []).forEach(k => won.add(k));            // las que ya llevan tu pegatina de El Ojo en ordenador
-    return Object.keys(STICKERS_M).filter(k => won.has(k)).map(k => STICKERS_M[k]);
-  }
+  /* En el móvil, igual que en ordenador: solo dentro de cada idea. Una por esquina de la pantalla de arriba, con el logo y el recuento
+     de medallas (las genera tools/premios_movil.py desde content.json). */
+  const STICKERS_M = {"darin": [{"es": {"src": "/assets/img/premios/m-darin-ojo-es.webp?v=a71c9f31", "l": 1.282, "t": 1.982, "w": 28.974}, "en": {"src": "/assets/img/premios/m-darin-ojo-en.webp?v=69de9bec", "l": 1.282, "t": 1.982, "w": 28.675}}, {"es": {"src": "/assets/img/premios/m-darin-fiap-es.webp?v=bb471f9d", "l": 65.598, "t": 1.97, "w": 33.12}, "en": {"src": "/assets/img/premios/m-darin-fiap-en.webp?v=2a3745c0", "l": 67.393, "t": 1.993, "w": 31.325}}, {"es": {"src": "/assets/img/premios/m-darin-sol-es.webp?v=44ba8ee4", "l": 1.282, "t": 37.362, "w": 25.855}, "en": {"src": "/assets/img/premios/m-darin-sol-en.webp?v=838b09b2", "l": 1.282, "t": 37.362, "w": 26.795}}, {"es": {"src": "/assets/img/premios/m-darin-adsm-es.webp?v=77633e94", "l": 73.034, "t": 37.704, "w": 25.684}, "en": {"src": "/assets/img/premios/m-darin-adsm-en.webp?v=e1ff4cd7", "l": 72.094, "t": 37.704, "w": 26.624}}], "education-pays": [{"es": {"src": "/assets/img/premios/m-education-pays-ojo-es.webp?v=1ffc6d3b", "l": 1.282, "t": 1.982, "w": 12.308}, "en": {"src": "/assets/img/premios/m-education-pays-ojo-en.webp?v=1ffc6d3b", "l": 1.282, "t": 1.982, "w": 12.308}}], "disney-belleza": [{"es": {"src": "/assets/img/premios/m-disney-belleza-ojo-es.webp?v=5fa8640a", "l": 1.282, "t": 1.982, "w": 28.504}, "en": {"src": "/assets/img/premios/m-disney-belleza-ojo-en.webp?v=5fa8640a", "l": 1.282, "t": 1.982, "w": 28.504}}]};
   function paintStickers() {
     const r = state.route;
     const crop = el.ds.classList.contains('crop');
-    const list = el.ds.hidden ? null : crop ? stickersMobile(r) : r.name === 'idea' ? STICKERS[r.id] : null;
+    const list = el.ds.hidden || r.name !== 'idea' ? null : crop ? (STICKERS_M[r.id] || []).map(k => k[lang]) : STICKERS[r.id];
     let layer = $('.stickers', el.ds);
     if (!list || !list.length) { if (layer) layer.remove(); return; }
     const key = (crop ? 'm:' : 'd:') + (crop ? list.map(k => k.src).join() : r.id);   // si son las mismas, no se vuelven a pegar
     if (layer && layer.dataset.id === key) return;
     if (layer) layer.remove();
     layer = document.createElement('div'); layer.className = 'stickers' + (crop ? ' mini' : ''); layer.dataset.id = key; layer.setAttribute('aria-hidden', 'true');
-    layer.innerHTML = list.map((k, i) => `<img src="${k.src}" alt="" draggable="false" decoding="async" style="left:${k.l}%;top:${k.t}%;width:${k.w}%;${k.h ? `height:${k.h}%;` : `--r:${k.r}deg;`}--d:${i * 60}ms">`).join('');
+    layer.innerHTML = list.map((k, i) => `<img src="${k.src}" alt="" draggable="false" decoding="async" style="left:${k.l}%;top:${k.t}%;width:${k.w}%;${k.h ? `height:${k.h}%;` : ''}--d:${i * 60}ms">`).join('');
     el.shell.after(layer);
   }
   function render() {
@@ -2513,8 +2501,8 @@
     document.body.classList.remove('in-intro');
     setTimeout(() => { intro.hidden = true; v.pause(); v.removeAttribute('src'); v.load(); }, 700);
   }
-  const INTRO_SRC = (introTall ? '/assets/video/intro-vertical.mp4?v=5fefc300' : '/assets/video/intro-horizontal.mp4?v=46452220') + '#t=0.001';
-  const INTRO_POSTER = introTall ? '/assets/img/intro-poster-vertical.webp?v=b64ebe4b' : '/assets/img/intro-poster.webp?v=34749392';
+  const INTRO_SRC = (introTall ? '/assets/video/intro-vertical.mp4?v=55ae47d1' : '/assets/video/intro-horizontal.mp4?v=f0028992');   // sin «#t=…»: en Safari congelaba la imagen a mitad del vídeo (el póster ya enseña el primer fotograma)
+  const INTRO_POSTER = introTall ? '/assets/img/intro-poster-vertical.webp?v=a90fe88a' : '/assets/img/intro-poster.webp?v=e1c10c13';
   /* «Pulsa para encender»: la DS espera en su funda (primer fotograma del vídeo) hasta que la persona toca.
      Ese toque es lo que permite al navegador reproducir el sonido de apertura. */
   function armIntro() {

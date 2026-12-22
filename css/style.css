@@ -352,7 +352,7 @@ body.gated .intro-start { visibility: hidden; }
 .stickers img { position: absolute; max-width: none; filter: drop-shadow(0 1px 1px rgba(0,0,0,.18)); animation: sticker-in .35s cubic-bezier(.2,.8,.3,1.2) var(--d, 0ms) both; }
 /* tus pegatinas se colocaron sobre la foto vertical de las ideas: esta caja las lleva al mismo punto de la DS de siempre */
 .stickers:not(.mini) { inset: auto; left: 4.603%; top: -1.524%; width: 89.35%; height: 103.64%; }
-.stickers.mini img { height: auto; rotate: var(--r); filter: drop-shadow(0 .5px .4px rgba(30,40,0,.45)) drop-shadow(0 1.5px 1.5px rgba(30,40,0,.22)); }
+.stickers.mini img { height: auto; filter: drop-shadow(0 .5px .4px rgba(30,40,0,.45)) drop-shadow(0 1.5px 1.5px rgba(30,40,0,.22)); }
 @keyframes sticker-in { from { opacity: 0; transform: scale(1.06) rotate(-1.5deg); } }
 body.gb .stickers { filter: url(#gb-shell); }
 .hw-layer > * { pointer-events: auto; }
