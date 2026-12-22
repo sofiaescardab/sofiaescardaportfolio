@@ -46,7 +46,7 @@
   let lang = localStorage.getItem('lang') === 'en' ? 'en' : 'es';
   const UI = {
     es: {
-      ideas: 'Ideas', chat: 'CHAT', user: 'Usuario', gb: 'Versión Game Boy', ds: 'Versión DS', mini: 'Minijuego',
+      ideas: 'Ideas', chat: 'Chat', user: 'Usuario', gb: 'Versión Game Boy', ds: 'Versión DS', mini: 'Minijuego',
       projects: 'Ideas', contact: 'Contacto', tbHome: 'DS', userInfo: 'Información usuario', userInfoShort: 'Sobre mí', readMore: 'Sigue leyendo', prevIdea: 'Anterior', nextIdea: 'Siguiente', allIdeas: 'Todas las ideas', allProjects: 'Todos los proyectos',
       expandVideo: 'Ampliar vídeo', expandBoard: 'Ampliar board', expandImage: 'Ampliar imagen', viewGallery: 'Ver galería',
       info: 'Info', more: 'Más', sound: 'Sonido', play: 'Reproducir vídeo',
@@ -61,7 +61,7 @@
       prev: 'Anterior', next: 'Siguiente', awards: 'Premios', skip: 'Saltar al contenido', open: 'Abrir', about: 'Sobre mí', skipIntro: 'Saltar intro', powerOn: 'Pulsa para encender'
     },
     en: {
-      ideas: 'Ideas', chat: 'CHAT', user: 'Profile', gb: 'Game Boy version', ds: 'DS version', mini: 'Minigame',
+      ideas: 'Ideas', chat: 'Chat', user: 'Profile', gb: 'Game Boy version', ds: 'DS version', mini: 'Minigame',
       projects: 'Ideas', contact: 'Contact', tbHome: 'DS', userInfo: 'User info', userInfoShort: 'About', readMore: 'Keep reading', prevIdea: 'Previous', nextIdea: 'Next', allIdeas: 'All ideas', allProjects: 'All projects',
       expandVideo: 'Expand video', expandBoard: 'Expand board', expandImage: 'Expand image', viewGallery: 'View gallery',
       info: 'Info', more: 'More', sound: 'Sound', play: 'Play video',
@@ -288,6 +288,12 @@
     if (!el.shell.getAttribute('src') || !el.shell.src.endsWith(src)) el.shell.src = src;
     if (kind !== shellKind) { shellKind = kind; buildHardware(); }
   }
+  // títulos de pantallas pequeñas: el tamaño más cercano que encaja en la rejilla de la letra (1/16 del cuerpo = píxeles reales enteros)
+  function fitType() {
+    const d = devicePixelRatio || 1; if (!Number.isInteger(d)) return;
+    [['--t-m', 24], ['--t-s', 21.333]].forEach(([k, v]) => document.documentElement.style.setProperty(k, Math.max(1, Math.floor(v * d / 16 + .49)) * 16 / d + 'px'));
+  }
+  fitType(); addEventListener('resize', fitType);
   addEventListener('resize', () => { applyShell(); fitCaseRot(); if (state.rendered) paintStickers(); });
 
   /* ---------------------------------------------------------------
@@ -619,33 +625,20 @@
       return { c: sep + fw / 2 };
     }
     // letra de la DS (16 píxeles por cuerpo): se lee el mapa de píxeles de la propia fuente y se dibuja sin suavizado
-    // un punto más grande (de 9 a 11 píxeles de alto) sin deformar: se alarga cada letra por sus tramos rectos y el trazo sigue siendo de un píxel
-    function grow(g) {
-      let px = g.px, adv = g.adv; if (!px.length) return { px, adv: adv + 1 };
-      const dup = (ax, a, b, mid) => {   // repite la fila (ax 1) o la columna (ax 0) que menos trazo a lo largo tenga entre a y b
-        const has = new Set(px.map(p => p.join())), cost = v => px.filter(p => p[ax] === v && has.has((ax ? [p[0] + 1, p[1]] : [p[0], p[1] + 1]).join())).length;
-        let best = null; for (let v = a; v <= b; v++) { const c = cost(v) * 10 + Math.abs(v - mid); if (best == null || c < best.c) best = { v, c }; }
-        if (best) px = px.flatMap(p => p[ax] < best.v ? [p] : p[ax] > best.v ? [ax ? [p[0], p[1] + 1] : [p[0] + 1, p[1]]] : [p, ax ? [p[0], p[1] + 1] : [p[0] + 1, p[1]]]);
-      };
-      dup(1, -5, -2, -3); px = px.map(([i, j]) => [i, j - 1]);                 // cuerpo de la letra (lo de debajo de la línea no se mueve)
-      dup(1, -9, -8, -8.6); px = px.map(([i, j]) => [i, j - 1]);               // parte alta de mayúsculas y letras altas
-      const xs = px.map(p => p[0]), l = Math.min(...xs), r = Math.max(...xs);
-      if (r - l >= 3) { dup(0, l + 1, r - 1, (l + r) / 2); adv++; }
-      return { px, adv };
-    }
     // los píxeles de la tipografía DS van aquí escritos (avance + pares columna-fila): el menú nunca depende de cuándo carga la fuente
     const GLYPHS = {"0":"656667647874878884979894a6a8a4b5b8b4c5c8c4d8d5e6e7e","1":"346565758595a5b5c5d5e","2":"6465666768788895a6a7a4b4c4d4e5e6e7e8e","3":"6465666768788895a6a7a8b8c8d4e5e6e7e","4":"746864787488849894a8a5b6b7b8b9b8c8d8e","5":"646566676864748494a5a6a7a8b8c8d4e5e6e7e","6":"65666764748494a5a6a7a4b8b4c8c4d8d5e6e7e","7":"646566676868788796a6b6c6d6e","8":"65666764787488849895a6a7a4b8b4c8c4d8d5e6e7e","9":"65666764787488849895a6a7a8a8b8c8d5e6e7e","A":"66667587859795a7a4b5b6b7b8b4c8c4d8d4e8e","B":"6465666764787488849894a5a6a7a4b8b4c8c4d8d4e5e6e7e","C":"6566676864748494a4b4c4d5e6e7e8e","D":"6465666764787488849894a8a4b8b4c8c4d8d4e5e6e7e","E":"5465666764748494a5a6a7a4b4c4d4e5e6e7e","F":"5465666764748494a5a6a7a4b4c4d4e","G":"6566676864748494a6a7a8a4b8b4c8c4d8d5e6e7e","H":"646864787488849894a5a6a7a8a4b8b4c8c4d8d4e8e","I":"2464748494a4b4c4d4e","J":"5767778797a7b7c7d4e5e6e","K":"646864777487849694a5a4b6b4c7c4d7d4e8e","L":"5464748494a4b4c4d4e5e6e7e","M":"64686478748587888495979894a6a8a4b6b8b4c8c4d8d4e8e","N":"646864757874858884969894a6a8a4b7b8b4c7c8c4d8d4e8e","O":"65666764787488849894a8a4b8b4c8c4d8d5e6e7e","P":"6465666764787488849894a5a6a7a4b4c4d4e","Q":"65666764787488849894a8a4b8b4c8c4d6d8d5e6e7e7f8f","R":"6465666764787488849894a5a6a7a4b7b4c7c4d8d4e8e","S":"55666764748495a6a7b7c7d4e5e6e","T":"646566676866768696a6b6c6d6e","U":"646864787488849894a8a4b8b4c8c4d8d5e6e7e","V":"646864787488859795a7a5b7b5c7c6d6e","W":"6468647874868884969894a6a8a4b6b8b5c7c5d7d5e7e","X":"646864787587859796a5b7b5c7c4d8d4e8e","Y":"646864787587859796a6b6c6d6e","Z":"5465666767768695a6a5b5c4d4e5e6e7e","a":"6495969798a5b6b7b8b4c8c4d8d5e6e7e8e","b":"6464748495969794a8a4b8b4c8c4d8d4e5e6e7e","c":"6596979894a4b4c4d5e6e7e8e","d":"6868788596979894a8a4b8b4c8c4d8d5e6e7e8e","e":"65969794a8a4b5b6b7b8b4c4d5e6e7e8e","f":"566765758495969795a5b5c5d5e","g":"6596979894a8a4b8b4c8c5d6d7d8d8e4f5f6f7f","h":"6464748495969794a8a4b8b4c8c4d8d4e8e","i":"247494a4b4c4d4e","j":"467696a6b6c6d6e4f5f","k":"546474849794a6a4b5b4c6c4d7d4e7e","l":"3464748494a4b4c4d5e","m":"84959697989994a7aaa4b7bab4c7cac4d7dad4e7eae","n":"6495969794a8a4b8b4c8c4d8d4e8e","o":"65969794a8a4b8b4c8c4d8d5e6e7e","p":"6495969794a8a4b8b4c8c4d5d6d7d4e4f","q":"6596979894a8a4b8b4c8c5d6d7d8d8e8f","r":"54969794a5a4b4c4d4e","s":"55969794a5b6b7c7d4e5e6e","t":"55758495969795a5b5c5d6e7e","u":"649894a8a4b8b4c8c4d8d5e6e7e8e","v":"649894a8a5b7b5c7c6d6e","w":"649894a6a8a4b6b8b4c6c8c5d7d5e7e","x":"649895a7a6b6c5d7d4e8e","y":"649894a8a5b7b5c7c6d6e4f5f","z":"649596979897a6b5c4d4e5e6e7e8e","Á":"6645567587859795a7a4b5b6b7b8b4c8c4d8d4e8e","É":"564554757677748494a5a6a7a4b4c4d4e5e6e7e","Í":"354454748494a4b4c4d4e","Ó":"67465576777488849894a8a4b8b4c8c4d8d5e6e7e","Ú":"674654787488849894a8a4b8b4c8c4d8d5e6e7e","Ü":"655754787488849894a8a4b8b4c8c4d8d5e6e7e","Ñ":"647874858884959894a6a8a4b6b8b4c7c8c4d7d8d4e8e","á":"67667495969798a5b6b7b8b4c8c4d8d5e6e7e8e","é":"676675969794a8a4b5b6b7b8b4c4d5e6e7e8e","í":"35647494a4b4c4d4e","ó":"676675969794a8a4b8b4c8c4d8d5e6e7e","ú":"6776849894a8a4b8b4c8c4d8d5e6e7e8e","ü":"6577749894a8a4b8b4c8c4d8d5e6e7e8e","ñ":"666865777495969794a8a4b8b4c8c4d8d4e8e","ç":"79859994a5a4b5b4c5cac5d6d9d6e7e8e6g7g8g8h","à":"66677495969798a5b6b7b8b4c8c4d8d5e6e7e8e","è":"656675969794a8a4b5b6b7b8b4c4d5e6e7e8e","ò":"656675969794a8a4b8b4c8c4d8d5e6e7e","ï":"44767595a5b5c5d5e","Ç":"55666764748494a4b4c5d6d7d6e5f",".":"24e",",":"35e4f",":":"2484c",";":"3585c4d","-":"64b5b6b7b8b","+":"6696a4b5b6b7b8b6c6d","/":"4666768595a5b4c4d4e","@":"86676865797487888a8496989a94a6a8aaa4b6b8bab4c7c8c9c5d6e7e8e9e","&":"7665777587859796a5b7b9b4c8c4d8d5e6e7e9e","¡":"24647494a4b4c4d4e","!":"2464748494a4b4d4e","¿":"56667696a5b4c4d5e6e7e","?":"54656667778695a5b5d5e","(":"4665758494a4b5c5d6e",")":"4465758696a6b5c5d4e","'":"24647","·":"24b"};
     const maps = {};
     function glyph(c) {
       if (maps[c]) return maps[c];
       const d = GLYPHS[c] || '4', px = []; for (let i = 1; i < d.length; i += 2) px.push([parseInt(d[i], 36) - 4, parseInt(d[i + 1], 36) - 15]);
-      return (maps[c] = grow({ px, adv: parseInt(d[0], 36) }));
+      return (maps[c] = { px, adv: parseInt(d[0], 36) });
     }
+    // la letra de los botones mide siempre lo mismo que la del menú de arriba, en cualquier pantalla (y en píxeles enteros)
     function label(cv, g, txt, cx, h) {
-      const x = cv.getContext('2d'), t = g.t, gl = [...txt].map(glyph);
+      const x = cv.getContext('2d'), t = g.t, f = Math.max(1, Math.round(parseFloat(getComputedStyle($('.topbar')).fontSize) * g.dpr / 16)), gl = [...txt].map(glyph);
       let W = 0, l = 99, r = -99; gl.forEach(c => { c.px.forEach(([i]) => { l = Math.min(l, W + i); r = Math.max(r, W + i); }); W += c.adv; });
-      let X = Math.round(cx - (r - l + 1) / 2) - l; const Y = Math.round((h - 11) / 2) + 11; x.fillStyle = '#141414';   // centrado por lo que se ve de la letra
-      gl.forEach(c => { c.px.forEach(([i, j]) => x.fillRect((X + i) * t, (Y + j) * t, t, t)); X += c.adv; });
+      let X = Math.round(cx * t - (r - l + 1) * f / 2) - l * f; const Y = Math.round((h * t - 9 * f) / 2) + 9 * f; x.fillStyle = '#141414';   // centrado por lo que se ve de la letra
+      gl.forEach(c => { c.px.forEach(([i, j]) => x.fillRect(X + i * f, Y + j * f, f, f)); X += c.adv * f; });
     }
     // todo el menú es un solo dibujo: cuadrícula, botones, letra y marco de selección comparten los mismos píxeles
     function draw(root) {
@@ -1776,7 +1769,7 @@
     const x = cv.getContext('2d', { willReadFrequently: true }); x.setTransform(dpr, 0, 0, dpr, 0, 0);
     const vis = n => { const cs = getComputedStyle(n); return cs.display !== 'none' && cs.visibility !== 'hidden' && +cs.opacity > 0.05 ? cs : null; };
     const drawText = (n, cs) => {
-      x.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`; x.fillStyle = cs.color; x.textBaseline = 'middle';
+      x.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`; x.fillStyle = cs.color; x.textBaseline = 'middle'; if ('letterSpacing' in x) x.letterSpacing = cs.letterSpacing;
       for (const t of n.childNodes) {
         if (t.nodeType !== 3) continue;
         const s = t.textContent, re = /\S+/g; let m;
@@ -2213,10 +2206,10 @@
       }
     }
     if (R.winText && g.scr) {
-      const s = g.scr[0], k = Math.min(1, Math.max(0, (now - R.endAt - 150) / 150)), fs = Math.max(11, Math.round(s.width * 0.045));
+      const s = g.scr[0], k = Math.min(1, Math.max(0, (now - R.endAt - 150) / 150)), fs = 16;   // la letra solo es nítida a 16
       x.globalAlpha = k; x.fillStyle = '#161616'; x.textAlign = 'center'; x.textBaseline = 'middle';
       x.font = `${fs}px ${getComputedStyle(document.querySelector('.topbar') || document.body).fontFamily}`;
-      const ls = R.winText.split('\n'); ls.forEach((l, i) => x.fillText(l, s.left + s.width / 2, s.top + s.height / 2 + (i - (ls.length - 1) / 2) * fs * 1.5)); x.globalAlpha = 1; x.textAlign = 'start';
+      const ls = R.winText.split('\n'); if ('letterSpacing' in x) x.letterSpacing = '-.1875px'; ls.forEach((l, i) => x.fillText(l, s.left + s.width / 2, s.top + s.height / 2 + (i - (ls.length - 1) / 2) * fs * 1.5)); x.globalAlpha = 1; x.textAlign = 'start';
     }
     // al perder, la pantalla se vela en blanco para que el mensaje se lea; lo que sobrevive se intuye debajo
     if (R.lost && g.scr && !R.topOnly) { x.fillStyle = `rgba(255,255,255,${0.9 * Math.min(1, (now - R.endAt) / 300)})`; g.scr.forEach(s => x.fillRect(s.left, s.top, s.width, s.height)); }
