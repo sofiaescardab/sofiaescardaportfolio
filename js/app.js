@@ -258,7 +258,7 @@
      --------------------------------------------------------------- */
   const SHELL = {
     land: {
-      src: '/assets/img/ds.webp?v=b2d89f4b',
+      src: '/assets/img/ds.webp?v=e6dadb96',
       dpad: { x: 15.8, y: 64.8, w: 10.4, h: 10.6 },
       btn: { x: [82.7, 58.0], y: [77.8, 62.8], a: [87.0, 62.8], b: [82.7, 67.9] }, btnSize: [4.4, 4.5],
       start: [76.5, 79.5], select: [76.5, 84.8], smallSize: [2.9, 3.0],
@@ -324,7 +324,7 @@
     [['--t-m', 24], ['--t-s', 21.333]].forEach(([k, v]) => document.documentElement.style.setProperty(k, Math.max(1, Math.floor(v * d / 16 + .49)) * 16 / d + 'px'));
   }
   fitType(); addEventListener('resize', fitType);
-  addEventListener('resize', () => { applyShell(); fitCaseRot(); if (state.rendered) paintStickers(); });
+  addEventListener('resize', () => { applyShell(); fitCaseRot(); fitAbout(); if (state.rendered) paintStickers(); });
 
   /* ---------------------------------------------------------------
      4. Pantallas
@@ -571,24 +571,6 @@
         R(x + z(24), y + by + 1, Math.max(1, z(2)), Math.max(1, z(2)), '#f09f27');
         const px = x + ((W - pw) >> 1), py = y + H - ph; R(px, py, pw, ph, K); R(px + 1, py + 1, pw - 2, ph - 2, '#b4b4b4'); R(px + 1, py + 1, pw - 2, 1, '#dcdcdc');
       },
-      linkedin(R, cx, cy, P) {
-        const n = Math.round(P * .35) | 1, x = cx - (n >> 1), y = cy - (n >> 1), a = Math.max(2, Math.round(n / 9)), W = '#ffffff';
-        shape(R, x, y, n, n, round(n, n, 2), (i, j) => j === 1 ? '#5c98d0' : '#2a6eb0', '#1b2f45');
-        const w = (a * 5 + 1 + Math.max(1, a - 1)) | 1, x0 = x + ((n - w) >> 1), hs = Math.round(n * .36), hT = hs + a + 1, y0 = y + ((n - hT + 1) >> 1), nx = x0 + a + Math.max(1, a - 1), nw = w - (nx - x0);
-        R(x0, y0, a, a, W); R(x0, y0 + a + 1, a, hs, W);                                   // i
-        R(nx, y0 + a + 1, a, hs, W); R(nx + a, y0 + a + 1, nw - a - 1, a, W); R(nx + nw - a, y0 + a + 2, a, hs - 1, W);   // n
-      },
-      instagram(R, cx, cy, P) {
-        const n = Math.round(P * .35) | 1, x = cx - (n >> 1), y = cy - (n >> 1), a = Math.max(1, Math.round(n / 13.5)), W = '#ffffff';
-        const RAMP = ['#ffd966', '#fab03c', '#f0783c', '#de4664', '#b23a96', '#7846b4'];
-        const grad = (i, j) => { const v = ((n - 1 - j) * .75 + i * .35) / (n * 1.04) * 5.4; let k = Math.floor(v); if (v - k > .55 && (i + j) % 2) k++; return RAMP[Math.max(0, Math.min(5, k))]; };
-        shape(R, x, y, n, n, round(n, n, Math.round(n * .22)), grad, '#3a1f33');
-        const m = Math.round(n * .19), c = n - 2 * m, r = Math.max(2, Math.round(c * .24)), out = round(c, c, r), inn = round(c - 2 * a, c - 2 * a, Math.max(1, r - a));
-        shape(R, x + m, y + m, c, c, (i, j) => out(i, j) && !(i >= a && j >= a && i < c - a && j < c - a && inn(i - a, j - a)), () => W);
-        const d = (2 * Math.round(c * .21) + 1), o = (n - d) >> 1, D = disc(d), I = disc(d - 2 * a);
-        shape(R, x + o, y + o, d, d, (i, j) => D(i, j) && !(i >= a && j >= a && i < d - a && j < d - a && I(i - a, j - a)), () => W);
-        R(x + n - m - a - 1 - a, y + m + a + 1, a, a, W);
-      },
       // los dos iconos pequeños apoyan justo en la línea inferior del botón: comparten borde, sin solaparse
       chat(R, rx, by, P) {
         const w = Math.round(P * .27) | 1, h = Math.round(P * .48), x = rx - w - 4, y = by - h + 1, K = '#242628', r = Math.max(3, Math.round(w * .24)), top = Math.max(4, Math.round(h * .17)), bot = Math.max(6, Math.round(h * .19));
@@ -632,6 +614,11 @@
     function face(cv, g, kind, w, h, striped) {
       const R = pen(cv, w, h, g.t), wide = w > 3 * g.PX;
       R(0, 0, w, h, INK); R(1, 1, w - 2, h - 2, '#ffffff');
+      if (!kind) {                                                       // LinkedIn e Instagram: el rectángulo solo con la palabra, sin icono
+        R(2, 2, w - 4, h - 4, '#fcfcfc');
+        if (striped) for (let j = 3; j < h - 3; j++) R(3, j, w - 6, 1, j % 2 ? '#ffffff' : '#dedede');
+        box(R, 2, 2, w - 4, h - 4, FRAME); return { c: w / 2 };
+      }
       if (!wide) { dither(R, 2, 2, w - 4, h - 4); ICON[kind](R, w - 1, h - 1, g.P); return { c: w / 2 }; }
       let b = Math.round(g.PY * .72); if ((h - 4 - b) % 2) b--;
       const m = (h - 4 - b) / 2, sep = 2 + m + b + m;
@@ -809,7 +796,7 @@
   /* ---------------------------------------------------------------
      7. Estuche de ideas
      --------------------------------------------------------------- */
-  const COLS = [4.3, 26.0, 57.3, 77.8], ROWSY = [7.9, 36.4, 63.5];
+  const COLS = [4.35, 26.1, 56.7, 78.2], ROWSY = [7.95, 35.9, 63.85];   // cada cartucho, centrado en su hueco del estuche y sin tocar al de al lado
   const libItems = () => carts().slice().sort((a, b) => (a.slot[1] - b.slot[1]) || (a.slot[0] - b.slot[0]));
   let libOrder = [];
   /* Cada cartucho lleva en su pegatina un fragmento en bucle de su proyecto (assets/cart/vivo). El vídeo va debajo de un marco
@@ -1423,12 +1410,33 @@
     showDS();
     const has = voz.available();
     screen(el.top, `
-      <img class="fill cover" src="/assets/img/usuario-top.webp?v=4eed1dcc" alt="${esc(S.name)}" draggable="false">
+      <img class="fill cover" src="/assets/img/usuario-top.webp?v=b7e39cc7" alt="${esc(S.name)}" draggable="false">
       ${has ? '<svg class="boca" viewBox="0 0 1536 1080" preserveAspectRatio="xMidYMid slice" aria-hidden="true" shape-rendering="crispEdges"><path/></svg>' : ''}
       ${has ? nav('', '', '<button type="button" class="voz"></button>') : ''}`, 'img-scr user-top');
     screen(el.bottom, `<div class="about" tabindex="0">${tx(S.about).map(x => `<p>${esc(x)}</p>`).join('')}</div>`, 'scr-profile ui');
     mFicha(`<article class="mf-body mf-about"><h2 class="mf-title">${esc(S.name)}</h2>${tx(S.about).map(x => `<p class="body">${esc(x)}</p>`).join('')}<p class="mf-mail"><a href="/chat/">${t('contact')} &gt;&gt;</a></p></article>`);
+    fitAbout(); document.fonts?.ready.then(fitAbout);
     if (has) voz.mount();
+  }
+  /* El texto se reparte por toda la pantalla: mismo aire arriba que abajo en cualquier tamaño. Primero crece el interlineado y,
+     si aún sobra sitio, la letra (solo a tamaños en los que la fuente cae en píxeles enteros). Si no cabe, se queda como estaba. */
+  function fitAbout() {
+    const a = $('.scr-profile .about', el.bottom); if (!a) return;
+    const set = (k, v) => a.style.setProperty(k, v), clear = () => ['--read', '--read-lh', '--p-gap'].forEach(k => a.style.setProperty(k, ''));
+    clear();
+    const P = $$('p', a), K = P.length - 1, box = a.parentNode, top = parseFloat(getComputedStyle(box).paddingTop), H = box.clientHeight - 2 * top, d = devicePixelRatio || 1;
+    if (K < 1 || H <= 0) return;
+    const lines = fs => { set('--read', fs + 'px'); set('--read-lh', '100px'); return P.reduce((n, p) => n + Math.round(p.getBoundingClientRect().height / 100), 0); };
+    const step = Number.isInteger(d) ? 16 / d : 16;
+    let best = null;
+    for (let fs = 16; fs <= 48; fs += step) {
+      const n = lines(fs), lh = Math.floor(H / (n + K * .65));
+      if (lh < fs * 1.06) break;                                          // esta letra ya no cabe
+      best = { fs, n, lh: Math.min(lh, Math.round(fs * 1.5)) };
+      if (lh <= fs * 1.42) break;                                         // llena la pantalla con un interlineado natural
+    }
+    clear(); if (!best) return;
+    set('--read', best.fs + 'px'); set('--read-lh', best.lh + 'px'); set('--p-gap', Math.floor((H - best.n * best.lh) / K) + 'px');
   }
 
   /* Presentación con tu voz, como la de un personaje de videojuego.
@@ -1497,7 +1505,7 @@
     showDS();
     screen(el.top, `
       <canvas class="px-bg" aria-hidden="true"></canvas>
-      <nav class="redes">${(S.links || []).slice(0, 2).map((k, i) => `<a class="red px-btn" data-cell="0,${i},4" data-raya data-label="${esc(k.label)}" data-icon="${/instagram/i.test(k.url) ? 'instagram' : 'linkedin'}" href="${esc(k.url)}" target="_blank" rel="noopener" aria-label="${esc(k.label)}: ${esc(k.handle)} (${t('newTab')})"></a>`).join('')}</nav>`, 'img-scr px-menu ui');
+      <nav class="redes">${(S.links || []).slice(0, 2).map((k, i) => `<a class="red px-btn" data-cell="0,${i},4" data-raya data-label="${esc(k.label)}" href="${esc(k.url)}" target="_blank" rel="noopener" aria-label="${esc(k.label)}: ${esc(k.handle)} (${t('newTab')})"></a>`).join('')}</nav>`, 'img-scr px-menu ui');
     PXM.paint();
     $$('.red', el.top).forEach((a, i) => {
       const pick = () => PXM.select(i, el.top);
@@ -2507,7 +2515,7 @@
     document.body.classList.remove('in-intro');
     setTimeout(() => { intro.hidden = true; v.pause(); v.removeAttribute('src'); v.load(); }, 700);
   }
-  const INTRO_SRC = (introTall ? '/assets/video/intro-vertical.mp4?v=51f75582' : '/assets/video/intro-horizontal.mp4?v=f0028992');   // sin «#t=…»: en Safari congelaba la imagen a mitad del vídeo (el póster ya enseña el primer fotograma)
+  const INTRO_SRC = (introTall ? '/assets/video/intro-vertical.mp4?v=51f75582' : '/assets/video/intro-horizontal.mp4?v=29ff770e');   // sin «#t=…»: en Safari congelaba la imagen a mitad del vídeo (el póster ya enseña el primer fotograma)
   const INTRO_POSTER = introTall ? '/assets/img/intro-poster-vertical.webp?v=a90fe88a' : '/assets/img/intro-poster.webp?v=e1c10c13';
   function startIntro() {
     if (state.introStarted) return; state.introStarted = true;
@@ -2517,10 +2525,24 @@
     if (soundOn) audio();
     startup.load();
     // no arranca hasta que el navegador calcula que puede llegar al final SIN pararse (mientras, se ve tu frame de la funda)
-    let started = false;
+    let started = false, waiting = false, asked = false;
+    // el móvil no deja que el vídeo arranque solo (iPhone en ahorro de batería): se queda la funda en pantalla y empieza al tocar
+    const waitTap = () => {
+      waiting = true; clearTimeout(giveUp); v.pause();
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'intro-start'; b.textContent = t('powerOn'); el.intro.appendChild(b);
+      el.intro.addEventListener('click', e => {
+        if (state.introDone || e.target.closest('.intro-skip')) return;
+        waiting = false; b.hidden = true; if (soundOn) audio();
+        if (started) v.play().catch(blocked); else begin();
+      }, { once: true });
+    };
+    const blocked = e => {
+      if (state.introDone || waiting || e?.name === 'AbortError') return;   // AbortError: solo es una pausa nuestra, no un bloqueo
+      if (e?.name === 'NotAllowedError' && !asked) { asked = true; waitTap(); } else finishIntro(false);
+    };
     const giveUp = setTimeout(() => { if (!started) finishIntro(false); }, 14000);  // red lentísima: entra directo
     const begin = src => {
-      if (started || state.introDone) return; started = true; clearTimeout(giveUp);
+      if (started || waiting || state.introDone) return; started = true; clearTimeout(giveUp);
       if (src) v.src = src;
       const go = () => {
         v.addEventListener('error', () => finishIntro(false), { once: true });
@@ -2529,7 +2551,8 @@
         let lastT = -1, still = 0;
         const guard = setInterval(() => {
           if (state.introDone || v.ended) { clearInterval(guard); return; }
-          if (v.currentTime === lastT) { still++; if (still === 3) v.play().catch(() => {}); if (still >= 12) { clearInterval(guard); finishIntro(false); } }
+          if (waiting) { still = 0; return; }
+          if (v.currentTime === lastT) { still++; if (still === 3) v.play().catch(() => {}); if (still >= (v.readyState < 3 ? 28 : 12)) { clearInterval(guard); finishIntro(false); } }
           else { still = 0; lastT = v.currentTime; }
         }, 500);
         // campana de la DS justo cuando la consola se abre (si el navegador deja reproducir sonido)
@@ -2542,7 +2565,7 @@
         };
         requestAnimationFrame(ring);
         alignIntro();
-        v.play().catch(() => finishIntro(false));
+        v.play().catch(blocked);
       };
       go();
     };
@@ -2560,7 +2583,7 @@
     // (se sigue viendo la funda) para que cargue; si el móvil no deja reproducir (ahorro de batería), entra directo.
     if (!started) {
       const kick = v.play();
-      if (kick && kick.then) kick.then(() => { if (!started) { v.pause(); v.currentTime = 0; } check(); }, () => { if (!started && !state.introDone) finishIntro(false); });
+      if (kick && kick.then) kick.then(() => { if (!started) { v.pause(); v.currentTime = 0; } check(); }, e => { if (!started) blocked(e); });
     }
   }
   /* Móvil en vertical: tu pantalla «Así no se coge la DS» invita a girarlo.
@@ -2585,7 +2608,9 @@
 
   function setupIntro() {
     const deep = location.pathname !== '/';
-    if (sessionStorage.getItem('intro') || deep || navigator.connection?.saveData) {
+    // sale siempre que se abre o se recarga la web; solo se salta al volver atrás desde otra página
+    const back = performance.getEntriesByType?.('navigation')[0]?.type === 'back_forward';
+    if ((back && sessionStorage.getItem('intro')) || deep || navigator.connection?.saveData) {
       el.intro.remove(); el.intro = null; state.introDone = true; render(); rotateGate(); return;
     }
     el.intro.hidden = false; document.body.classList.add('in-intro');
