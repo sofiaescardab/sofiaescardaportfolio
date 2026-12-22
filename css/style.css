@@ -402,7 +402,7 @@ body.debug .dpad { outline: 1px dashed blue; }
 .slot:hover, .slot:focus-visible, .slot.sel { transform: translateY(-3.5%) scale(1.02); filter: drop-shadow(0 7px 6px rgba(0,0,0,.32)); z-index: 2; outline: none; }
 body.kbd .slot.sel::after { content: ''; position: absolute; inset: -4%; border: 2px solid var(--navy); border-radius: 4%; }
 .slot:active { transform: translateY(-1%); filter: drop-shadow(0 2px 2px rgba(0,0,0,.35)); }
-.lib-label { position: relative; z-index: 6; margin: 18px 0 0; min-height: 24px; text-align: center; font-size: var(--ds-s); line-height: 24px; word-spacing: 4px; text-transform: uppercase; color: var(--ink-soft); -webkit-font-smoothing: none; }
+.lib-label { order: -1; position: relative; z-index: 6; margin: 0 0 18px; min-height: 24px; text-align: center; font-size: var(--ds-s); line-height: 24px; word-spacing: 4px; text-transform: uppercase; color: var(--ink-soft); -webkit-font-smoothing: none; }
 .lib-label b { font-weight: normal; color: var(--ink); margin-right: .9em; }
 .lib-label span { margin-left: .9em; }
 /* móvil vertical: el estuche se gira para que los cartuchos sean grandes y fáciles de pulsar */
@@ -812,3 +812,10 @@ html.rompe-min .nav-arrow img { animation: none !important; opacity: 1 !importan
 }
 .lang { gap: 6px; }
 .aw-medal { margin-right: 6px; }
+
+/* el estuche se centra solo, a la misma altura que la DS; cliente, idea y año van encima sin empujarlo */
+@media (min-height: 501px) {
+  .library { position: relative; gap: 0; }
+  .lib-label { position: absolute; left: 0; right: 0; bottom: 100%; margin: 0 0 20px; }
+}
+@media (orientation: portrait) and (min-width: 761px) and (max-width: 1024px) { .library { top: -7px; } }
