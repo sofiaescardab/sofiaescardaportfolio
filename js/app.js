@@ -1042,13 +1042,18 @@
     if (fromCase && el.caseEl.classList.contains('opened')) {
       await A(el.library, [{ opacity: 1 }, { opacity: 0 }], { duration: 260, easing: 'ease-in', fill: 'forwards' }).finished.catch(() => {}); if (!alive()) return;
     }
-    // 2) la DS de la idea aparece en su sitio, con las pantallas vacías
+    // 2) la DS de la idea aparece en su sitio, con las pantallas vacías.
+    //    Si ya estaba a la vista (Inicio), la consola no se toca: solo se vacían las pantallas
+    if (!fromCase) {
+      await Promise.all($$('.screen > *', el.ds).map(n => A(n, [{ opacity: 1 }, { opacity: 0 }], { duration: 180, easing: 'ease-out', fill: 'forwards' }).finished)).catch(() => {});
+      if (!alive()) return;
+    }
     el.ds.classList.add('blank');
     if (location.pathname !== target) pushRoute(target);
     render(); window.scrollTo({ top: 0 });
     el.ds.classList.add('blank');
-    const shown = A(el.ds, [{ opacity: 0 }, { opacity: 1 }], { duration: fromCase ? 320 : 180, easing: 'ease-out', fill: 'forwards' });
-    await shown.finished.catch(() => {}); if (!alive()) return;
+    PXM.paint();                                                          // pantallas en píxel entero antes de que se vea nada
+    if (fromCase) { await A(el.ds, [{ opacity: 0 }, { opacity: 1 }], { duration: 320, easing: 'ease-out', fill: 'forwards' }).finished.catch(() => {}); if (!alive()) return; }
     const D = el.ds.getBoundingClientRect();
 
     // 3) el cartucho baja desde arriba del todo y se mete por detrás de la consola (a su tamaño real)
@@ -1069,7 +1074,6 @@
     ], { duration: 900, easing: 'cubic-bezier(.45,.02,.65,1)', fill: 'forwards' }).finished.catch(() => {});
     if (!alive()) return;
     sfx('insert');
-    A(el.ds, [{ transform: 'translateY(0)' }, { transform: 'translateY(.3%)' }, { transform: 'translateY(0)' }], { duration: 140, easing: 'ease-out' });
     await wait(160); if (!alive()) return;
 
     // 4) las pantallas pasan de vacías (blanco) a la idea, sin fundido a negro
