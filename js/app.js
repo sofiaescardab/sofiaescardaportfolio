@@ -1410,7 +1410,7 @@
     showDS();
     const has = voz.available();
     screen(el.top, `
-      <img class="fill cover" src="/assets/img/usuario-top.webp?v=b7e39cc7" alt="${esc(S.name)}" draggable="false">
+      <img class="fill cover" src="/assets/img/usuario-top.webp?v=160723f2" alt="${esc(S.name)}" draggable="false">
       ${has ? '<svg class="boca" viewBox="0 0 1536 1080" preserveAspectRatio="xMidYMid slice" aria-hidden="true" shape-rendering="crispEdges"><path/></svg>' : ''}
       ${has ? nav('', '', '<button type="button" class="voz"></button>') : ''}`, 'img-scr user-top');
     screen(el.bottom, `<div class="about" tabindex="0">${tx(S.about).map(x => `<p>${esc(x)}</p>`).join('')}</div>`, 'scr-profile ui');
@@ -1699,7 +1699,12 @@
     R.cv.addEventListener('pointerdown', R.onDown);
     R.cv.addEventListener('pointerup', R.onUp);
     addEventListener('keydown', R.onKey, true); addEventListener('keyup', R.onKey, true);
-    R.onResize = () => { clearTimeout(R.rz); R.rz = setTimeout(() => { if (rompe === R) build(); }, 160); };
+    R.onResize = () => { clearTimeout(R.rz); R.rz = setTimeout(() => {
+      if (rompe !== R || R.phase === 'end' || R.phase === 'rebuild') return;
+      const q = el.ds.getBoundingClientRect(), o = R.dsR;
+      if (o && !R.building && innerWidth === R.geo.W && [q.left - o.left, q.top - o.top, q.width - o.width, q.height - o.height].every(v => Math.abs(v) < 0.6)) return;   // la DS no se ha movido
+      build();
+    }, 160); };
     addEventListener('resize', R.onResize);
     R.onVis = () => { R.last = 0; };
     document.addEventListener('visibilitychange', R.onVis);
@@ -1840,6 +1845,7 @@
     const R = rompe, W = innerWidth, H = innerHeight, dpr = Math.min(2, devicePixelRatio || 1);
     const hudH = Math.max(40, R.hud.getBoundingClientRect().height);
     const unit = Math.min(W, H); let c = R.v === 1 ? Math.max(8, Math.min(16, Math.round(unit * 0.017))) : Math.max(4, Math.min(9, Math.round(unit * 0.0095)));   // en Píxel, píxeles grandes
+    const was = R.sol && R.ball && R.phase === 'play' ? { g: R.geo, x: R.ball.x, y: R.ball.y } : null; R.building = true;
     const g = R.geo = {
       W, H, dpr, hudH, c, cols: Math.ceil(W / c), rows: Math.ceil(H / c),
       padY: H - hudH - Math.max(10, H * 0.016),
@@ -1855,34 +1861,35 @@
       g.ballR = Math.max(3.3, Math.min(6.6, sw * 0.0161)); g.padW = Math.max(44, sw * 0.22); g.padH = Math.max(3.15, Math.min(4.2, sw * 0.0126));
       const last = R.topOnly ? a : b;
       g.padY = last.bottom - g.padH - Math.max(6, last.height * 0.05);
-      g.inset = Math.round(sw * 0.05);
-      g.mob = isMobile(); g.wL = g.fL + (g.mob ? g.inset : 0); g.wR = g.fR - (g.mob ? g.inset : 0);
+      g.mob = isMobile(); g.inset = R.topOnly ? 1 : Math.round(sw * 0.05); if (!R.topOnly && g.mob) { g.wL = g.fL + g.inset; g.wR = g.fR - g.inset; }
     }
-    if (g.wL == null) { g.wL = g.fL; g.wR = g.fR; }
     c = g.c; g.speed0 = g.scr ? Math.max((g.padY - g.fT) / 1.743, 184) * (g.mob ? 0.95 : 1) : (g.padY - g.fT) / 2.1;   // en las pantallas, el campo es pequeño: más vivo                    // más lento y tranquilo al empezar
-    R.cv.width = Math.round(W * dpr); R.cv.height = Math.round(H * dpr); R.cv.style.width = W + 'px'; R.cv.style.height = H + 'px';
     R.snap = await snapshotUI(W, H, dpr); if (rompe !== R) return;
     R.snapD = R.snap.getContext('2d').getImageData(0, 0, R.snap.width, R.snap.height).data;
     // pantalla de arriba: el fondo se queda; solo se rompen el cartucho, su sombra y las flechas
     R.bg = null;
     if (R.topOnly) { R.bg = await snapshotUI(W, H, dpr, true); if (rompe !== R) return; R.bgD = R.bg.getContext('2d').getImageData(0, 0, R.bg.width, R.bg.height).data; }
+    if (R.topOnly) fitField(R, g);
+    if (g.wL == null) { g.wL = g.fL; g.wR = g.fR; }
     R.ink = R.bg ? inkOnly(R, g) : null;
+    // en el móvil el lienzo cubre también lo que ocupa la barra del navegador, por si se esconde a media partida
+    const CH = isMobile() ? Math.max(H, screen.height || 0) : H;
+    R.cv.width = Math.round(W * dpr); R.cv.height = Math.round(CH * dpr); R.cv.style.width = W + 'px'; R.cv.style.height = CH + 'px';
     // rejilla de sólidos: una celda es interfaz si la copia tiene algo pintado ahí
-    const sol = new Uint8Array(g.cols * g.rows); let total = 0;
+    // 1 = se ve y se puede golpear · 2 = resto casi invisible (sombra suave, filo suavizado): no choca y se va con lo que tiene al lado
+    const sol = new Uint8Array(g.cols * g.rows); let total = 0, seen = 0;
     for (let j = 0; j < g.rows; j++) for (let i = 0; i < g.cols; i++) {
-      if ((j + 1) * c > g.padY - g.padH * 2) continue;          // la franja de la barra queda libre
+      if (!R.topOnly && (j + 1) * c > g.padY - g.padH * 2) continue;          // la franja de la barra queda libre
+      if (R.topOnly) {
+        const q = R.trace[j * g.cols + i]; if (q) { sol[j * g.cols + i] = q; total++; if (q === 1) seen++; }
+        continue;
+      }
       if (g.scr && !g.scr.some(s => i * c >= s.left && (i + 1) * c <= s.right && j * c >= s.top && (j + 1) * c <= s.bottom)) continue;
       let on = 0;
-      for (const [u, v] of (R.topOnly ? [[0.1, 0.1], [0.5, 0.1], [0.9, 0.1], [0.1, 0.5], [0.5, 0.5], [0.9, 0.5], [0.1, 0.9], [0.5, 0.9], [0.9, 0.9]] : [[0.25, 0.25], [0.75, 0.25], [0.5, 0.5], [0.25, 0.75], [0.75, 0.75]])) if (R.topOnly ? snapDiff(i * c + u * c, j * c + v * c) : g.scr ? snapInk(i * c + u * c, j * c + v * c) : snapA(i * c + u * c, j * c + v * c) > 14) on++;
-      if (on >= (R.topOnly ? 1 : 2)) { sol[j * g.cols + i] = 1; total++; }
+      for (const [u, v] of [[0.25, 0.25], [0.75, 0.25], [0.5, 0.5], [0.25, 0.75], [0.75, 0.75]]) if (g.scr ? snapInk(i * c + u * c, j * c + v * c) : snapA(i * c + u * c, j * c + v * c) > 14) on++;
+      if (on >= 2) { sol[j * g.cols + i] = 1; total++; seen++; }
     }
-    // las flechas cuentan enteras (son finas y la copia no siempre coincide al píxel)
-    const vis = sol.slice(); R.vis = vis; R.leftVis = total;
-    // y todo el espacio que ocupan el cartucho (con su canto y su trasera), su sombra y las flechas: así nunca queda un resto que no se pueda tirar
-    if (R.topOnly) $$('.nav-arrow img, .cart3d .spin, .cart3d .face, .cart3d .slice, .cart-shadow', el.top).forEach(n => { const r = n.getBoundingClientRect(); if (!r.width) return;
-      for (let j = Math.floor((r.top - 1) / c); j <= Math.floor((r.bottom + 1) / c); j++) for (let i = Math.floor((r.left - 1) / c); i <= Math.floor((r.right + 1) / c); i++)
-        if (!sol[j * g.cols + i] && (j + 1) * c <= g.padY - g.padH * 2 && (n.tagName === 'IMG' || [-1, 0, 1].some(a => [-1, 0, 1].some(b => vis[(j + a) * g.cols + i + b])))) { sol[j * g.cols + i] = 1; total++; } });
-    R.sol = sol; R.total = total; R.left = total;
+    R.sol = sol; R.total = total; R.left = total; R.leftVis = seen;
     R.dmg = document.createElement('canvas'); R.dmg.width = R.cv.width; R.dmg.height = R.cv.height;
     R.dx = R.dmg.getContext('2d'); R.dx.setTransform(dpr, 0, 0, dpr, 0, 0);
     R.cracks = []; R.frags = []; R.fx = []; R.parts = [];
@@ -1893,18 +1900,48 @@
     R.hitR = Math.max(R.topOnly ? 1.6 : 0, Math.sqrt(total * 0.9 / ({ 1: 55, 2: 30, 3: 55 }[R.v]) / Math.PI));   // tamaño de cada impacto: partidas cortas en cualquier pantalla
     if (R.px == null) R.px = (g.fL + g.fR) / 2;
     R.px = Math.max(g.fL + g.inset + g.padW / 2, Math.min(g.fR - g.inset - g.padW / 2, R.px)); R.target = R.px;
-    if (R.ball) { placeBall(); if (R.phase === 'play') { R.phase = 'ready'; R.readyAt = performance.now(); } }
+    R.building = false; R.last = 0;
+    if (R.topOnly) { draw(); document.documentElement.classList.add('rompe-copia'); }   // el cartucho y las flechas reales se esconden justo cuando ya está pintada su copia
+    if (was && R.ball && R.phase === 'play') {                         // si la ventana cambia a media partida, la pelota sigue donde iba
+      const o = was.g, k = g.speed0 / o.speed0;
+      R.ball.x = g.fL + (was.x - o.fL) / (o.fR - o.fL) * (g.fR - g.fL); R.ball.y = g.fT + (was.y - o.fT) / (o.fB - o.fT) * (g.fB - g.fT); R.ball.vx *= k; R.ball.vy *= k; R.speed *= k;
+    } else if (R.ball) placeBall();
+  }
+  /* Pantalla de arriba: el campo es exactamente el hueco blanco que se ve (sin el marco de la DS), y cada píxel dibujado queda anotado:
+     la pelota choca con el dibujo, no con cuadros vacíos a su alrededor. */
+  function fitField(R, g) {
+    const d = g.dpr, a = g.scr[0], w = R.bg.width, h = R.bg.height, B = R.bgD, A = R.snapD, c = g.c;
+    const lit = (X, Y) => { const i = (Y * w + X) * 4; return X >= 0 && Y >= 0 && X < w && Y < h && B[i] > 232 && B[i + 1] > 232 && B[i + 2] > 232; };
+    const run = (X, Y, sx, sy, max) => { let n = 0; while (n < max && lit(X + sx * (n + 1), Y + sy * (n + 1))) n++; return n; };
+    const mx = Math.round((a.left + a.width / 2) * d), my = Math.round((a.top + a.height / 2) * d), T = [0.2, 0.5, 0.8], hw = Math.ceil(a.width * d / 2), hh = Math.ceil(a.height * d / 2);
+    const ys = T.map(t => Math.round((a.top + a.height * t) * d)), xs = T.map(t => Math.round((a.left + a.width * t) * d));
+    const L = Math.min(...ys.map(y => run(mx, y, -1, 0, hw))), Q = Math.min(...ys.map(y => run(mx, y, 1, 0, hw))), U = Math.min(...xs.map(X => run(X, my, 0, -1, hh))), D = Math.min(...xs.map(X => run(X, my, 0, 1, hh)));
+    if (Math.min(L, Q) > hw * 0.85 && Math.min(U, D) > hh * 0.85) {
+      g.fL = (mx - L) / d; g.fR = (mx + Q + 1) / d; g.fT = (my - U) / d; g.fB = (my + D + 1) / d;
+      g.scr = [{ left: g.fL, right: g.fR, top: g.fT, bottom: g.fB, width: g.fR - g.fL, height: g.fB - g.fT }];
+      g.padY = g.fB - g.padH - Math.max(6, (g.fB - g.fT) * 0.05);
+    }
+    const mark = R.mark = new Uint8Array(w * h), many = new Uint16Array(g.cols * g.rows), some = new Uint8Array(g.cols * g.rows), S = c * d, end = Math.min(h, Math.ceil(g.fB * d)), rgt = Math.min(w, Math.ceil(g.fR * d));
+    for (let Y = Math.max(0, Math.floor(g.fT * d)); Y < end; Y++) for (let X = Math.max(0, Math.floor(g.fL * d)); X < rgt; X++) {
+      const i = Y * w + X, k = i * 4, q = Math.abs(A[k] - B[k]) + Math.abs(A[k + 1] - B[k + 1]) + Math.abs(A[k + 2] - B[k + 2]); if (q < 3) continue;
+      const n = Math.floor(Y / S) * g.cols + Math.floor(X / S); some[n] = 1; if (q > 90) { mark[i] = 1; many[n]++; }
+    }
+    // un cuadro con apenas unos píxeles de esquina junto a otro lleno no cuenta como pieza aparte
+    const real = n => many[n] >= S * S * 0.05, tr = R.trace = new Uint8Array(g.cols * g.rows), near = (n, f) => { for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) if ((u || v) && f(n + v * g.cols + u)) return true; return false; };
+    for (let n = 0; n < tr.length; n++) tr[n] = real(n) || (many[n] >= 4 && !near(n, real)) ? 1 : some[n] || near(n, real) ? 2 : 0;
   }
   const snapA = (x, y) => { const R = rompe, d = R.geo.dpr, i = (Math.round(y * d) * R.snap.width + Math.round(x * d)) * 4; return R.snapD[i + 3] || 0; };
   const snapC = (x, y) => { const R = rompe, d = R.geo.dpr, X = Math.min(R.snap.width - 1, Math.max(0, Math.round(x * d))), Y = Math.min(R.snap.height - 1, Math.max(0, Math.round(y * d))), i = (Y * R.snap.width + X) * 4, D = R.snapD;
     if (D[i + 3] < 14) return null; if (D[i + 3] < 120) return 'rgb(222,222,222)'; const L = 0.299 * D[i] + 0.587 * D[i + 1] + 0.114 * D[i + 2]; return L > 240 ? '#dadada' : `rgb(${D[i]},${D[i + 1]},${D[i + 2]})`; };
+  // color de una pieza de la pantalla de arriba: el del dibujo que hay en ese cuadro (el centro si se puede)
+  const pieceC = (i, j) => { const R = rompe, g = R.geo; for (const [u, v] of [[0.5, 0.5], [0.3, 0.3], [0.7, 0.3], [0.3, 0.7], [0.7, 0.7], [0.1, 0.5], [0.9, 0.5], [0.5, 0.1], [0.5, 0.9]]) { const X = (i + u) * g.c, Y = (j + v) * g.c; if (R.mark[Math.round(Y * g.dpr) * R.bg.width + Math.round(X * g.dpr)]) return snapC(X, Y); } return null; };
   // en las pantallas, el fondo blanco no cuenta: solo lo que tiene dibujo
-  const snapDiff = (x, y) => { const R = rompe, d = R.geo.dpr, i = (Math.round(y * d) * R.snap.width + Math.round(x * d)) * 4, A = R.snapD, B = R.bgD; return Math.abs(A[i] - B[i]) + Math.abs(A[i + 1] - B[i + 1]) + Math.abs(A[i + 2] - B[i + 2]) > 5; };
   const snapInk = (x, y) => { const R = rompe, d = R.geo.dpr, i = (Math.round(y * d) * R.snap.width + Math.round(x * d)) * 4, D = R.snapD; return D[i + 3] > 100 && (D[i] + D[i + 1] + D[i + 2]) / 3 < 228; };
+  const cellAt = (i, j) => { const g = rompe.geo; return i >= 0 && j >= 0 && i < g.cols && j < g.rows && rompe.sol[j * g.cols + i] > 0; };
   const solidAt = (i, j) => { const g = rompe.geo; return i >= 0 && j >= 0 && i < g.cols && j < g.rows && rompe.sol[j * g.cols + i] === 1; };
   function eraseCell(i, j, quiet) {
-    const R = rompe, g = R.geo; if (!solidAt(i, j)) return false;
-    R.sol[j * g.cols + i] = 0; R.left--; if (R.vis && R.vis[j * g.cols + i]) { R.vis[j * g.cols + i] = 0; R.leftVis--; }
+    const R = rompe, g = R.geo; if (!cellAt(i, j)) return false;
+    if (R.sol[j * g.cols + i] === 1) R.leftVis--; R.sol[j * g.cols + i] = 0; R.left--;
     if (R.bg) { const d = g.dpr; R.dx.drawImage(R.bg, i * g.c * d, j * g.c * d, g.c * d, g.c * d, i * g.c, j * g.c, g.c, g.c); }   // debajo queda el fondo de la pantalla
     else { R.dx.fillStyle = '#fff'; R.dx.fillRect(i * g.c - 0.5, j * g.c - 0.5, g.c + 1, g.c + 1); }
     R.cells.push([i, j]);
@@ -1920,11 +1957,16 @@
     for (let j = Math.floor(cj - r); j <= cj + r; j++) for (let i = Math.floor(ci - r); i <= ci + r; i++) {
       const d = Math.hypot(i + 0.5 - ci, j + 0.5 - cj) / r; if (d > 1) continue;
       if (d > 0.72 && (BAYER4[(j & 3) * 4 + (i & 3)] + 0.5) / 16 < (d - 0.72) / 0.28) continue;   // borde tramado
-      if (!solidAt(i, j)) continue;
+      if (!cellAt(i, j)) continue;
       // como en el vídeo de referencia: cada píxel, del tamaño exacto de la rejilla, se suelta y cae entero, sin desvanecerse
-      const col = R.topOnly && !snapDiff(i * c + c / 2, j * c + c / 2) ? null : snapC(i * c + c / 2, j * c + c / 2);
+      const col = R.topOnly ? pieceC(i, j) : snapC(i * c + c / 2, j * c + c / 2);
       if (col && R.parts.length < 6000) R.parts.push({ i, j, x: i * c, y: j * c, s: c, c: col, vx: (i * c + c / 2 - x) * 1.6 + (Math.random() * 2 - 1) * 45, vy: -110 - Math.random() * 120, g: 1250, a: 0, va: (Math.random() * 2 - 1) * 7, life: R.topOnly ? 1.1 : 9, life0: R.topOnly ? 1.1 : 0 });
       eraseCell(i, j); n++;
+    }
+    // los restos casi invisibles que se quedan sin nada al lado se van solos
+    if (R.topOnly) for (let j = 0; j < g.rows; j++) for (let i = 0; i < g.cols; i++) if (R.sol[j * g.cols + i] === 2) {
+      let keep = false; for (let v = -1; v <= 1 && !keep; v++) for (let u = -1; u <= 1; u++) if (solidAt(i + u, j + v)) { keep = true; break; }
+      if (!keep) eraseCell(i, j);
     }
     if (!R.mute) sfx('rpix'); return n;
   }
@@ -2048,8 +2090,8 @@
       if (!g.scr) { R.dx.fillStyle = '#fff'; R.dx.fillRect(0, 0, g.W, g.H); }   // la página queda en blanco del todo
       const anyInk = (i, j) => [0.15, 0.5, 0.85].some(u => [0.15, 0.5, 0.85].some(v => snapA((i + u) * c, (j + v) * c) > 0));
       const inScr = (i, j) => g.scr.some(s => (i + 0.5) * c >= s.left && (i + 0.5) * c <= s.right && (j + 0.5) * c >= s.top && (j + 0.5) * c <= s.bottom);
-      for (let j = g.rows - 1; j >= 0; j--) for (let i = 0; i < g.cols; i++) if (R.topOnly ? solidAt(i, j) : g.scr ? (solidAt(i, j) || inScr(i, j)) : anyInk(i, j)) {
-        const col = g.scr && !R.topOnly && !snapInk(i * c + c / 2, j * c + c / 2) ? null : snapC(i * c + c / 2, j * c + c / 2);
+      for (let j = g.rows - 1; j >= 0; j--) for (let i = 0; i < g.cols; i++) if (R.topOnly ? cellAt(i, j) : g.scr ? (solidAt(i, j) || inScr(i, j)) : anyInk(i, j)) {
+        const col = R.topOnly ? pieceC(i, j) : g.scr && !snapInk(i * c + c / 2, j * c + c / 2) ? null : snapC(i * c + c / 2, j * c + c / 2);
         if (!R.topOnly) { R.dx.fillStyle = '#fff'; R.dx.fillRect(i * c - 0.5, j * c - 0.5, c + 1, c + 1); }   // las pantallas quedan en blanco
         if (col) R.parts.push({ i, j, x: i * c, y: j * c, s: c, c: col, vx: 0, vy: 0, g: 900, life: 9, wait: (g.rows - j) * 0.012 + Math.random() * 0.08 });
         eraseCell(i, j);
@@ -2110,6 +2152,13 @@
     const dist = Math.hypot(B.vx, B.vy) * dt, n = Math.max(1, Math.ceil(dist / (g.ballR * 0.7)));
     for (let s = 0; s < n && R.ball && !R.ball.stuck; s++) if (sub(dt / n)) break;
   }
+  // ¿la pelota toca de verdad algún píxel dibujado de ese cuadro?
+  function touches(X, Y, i, j) {
+    const R = rompe, g = R.geo, d = g.dpr, r = g.ballR * d, S = g.c * d, w = R.bg.width, cx = X * d, cy = Y * d;
+    const x0 = Math.max(Math.ceil(i * S), Math.floor(cx - r)), x1 = Math.min(Math.ceil((i + 1) * S), Math.ceil(cx + r)), y0 = Math.max(Math.ceil(j * S), Math.floor(cy - r)), y1 = Math.min(Math.ceil((j + 1) * S), Math.ceil(cy + r));
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (R.mark[y * w + x] && (x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2 <= r * r) return true;
+    return false;
+  }
   function sub(dt) {
     const R = rompe, g = R.geo, B = R.ball, r = g.ballR, c = g.c;
     const ox = B.x, oy = B.y;
@@ -2132,7 +2181,7 @@
       return true;
     }
     // ¿toca interfaz? (celdas bajo la pelota)
-    const hit = (X, Y) => { for (let j = Math.floor((Y - r) / c); j <= Math.floor((Y + r) / c); j++) for (let i = Math.floor((X - r) / c); i <= Math.floor((X + r) / c); i++) if (solidAt(i, j)) return [i, j]; return null; };
+    const hit = (X, Y) => { for (let j = Math.floor((Y - r) / c); j <= Math.floor((Y + r) / c); j++) for (let i = Math.floor((X - r) / c); i <= Math.floor((X + r) / c); i++) if (solidAt(i, j) && (!R.topOnly || touches(X, Y, i, j))) return [i, j]; return null; };
     const h = hit(B.x, B.y); if (!h) return false;
     const hx = hit(B.x, oy), hy = hit(ox, B.y);
     if (hx && !hy) B.vx = -B.vx; else if (hy && !hx) B.vy = -B.vy; else { B.vx = -B.vx; B.vy = -B.vy; }
@@ -2147,7 +2196,8 @@
   }
   function draw() {
     const R = rompe, g = R.geo, x = R.ctx, d = g.dpr, now = performance.now();
-    x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, R.cv.width, R.cv.height);
+    const z = R.topOnly ? (q => { const l = Math.max(0, Math.floor(q.left * d) - 2), t = Math.max(0, Math.floor(q.top * d) - 2); return [l, t, Math.min(R.cv.width - l, Math.ceil(q.width * d) + 4), Math.min(R.cv.height - t, Math.ceil(q.height * d) + 4)]; })(g.scr[0]) : [0, 0, R.cv.width, R.cv.height];
+    x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(...z);
     // parpadeo de error: unos bloques de la interfaz se copian desplazados durante un instante
     if (R.v === 3 && R.glitchUntil > now) {
       for (let k = 0; k < 5; k++) {
@@ -2159,7 +2209,8 @@
       q.done = true; const l = Math.round(q.i * g.c * d), u = Math.round(q.j * g.c * d);
       R.dx.save(); R.dx.setTransform(1, 0, 0, 1, 0, 0); R.dx.clearRect(l, u, Math.round((q.i + 1) * g.c * d) - l, Math.round((q.j + 1) * g.c * d) - u); R.dx.restore();
     }
-    x.drawImage(R.dmg, 0, 0);
+    if (R.topOnly && R.ink) x.drawImage(R.ink, ...z, ...z);     // la misma copia con la que se calculan los choques: lo que se ve es lo que se toca
+    x.drawImage(R.dmg, ...z, ...z);
     if (g.scr) { x.save(); x.beginPath(); g.scr.forEach(s => x.rect(s.left * d, s.top * d, s.width * d, s.height * d)); x.clip(); }
     x.setTransform(d, 0, 0, d, 0, 0);
     // franjas corruptas: saltan de sitio y se desdoblan en rojo y cian antes de desaparecer
@@ -2224,7 +2275,7 @@
   function loop(t) {
     const R = rompe; if (!R) return;
     const dt = R.last ? Math.min(1 / 30, (t - R.last) / 1000) : 0; R.last = t;
-    if (R.geo && R.sol) { step(dt); draw(); }
+    if (R.geo && R.sol && !R.building) { step(dt); draw(); }
     if (R.rise && R.phase === 'rebuild' && t >= R.riseEnd) { const f = R.riseThen; R.rise = null; R.dx.save(); R.dx.setTransform(1, 0, 0, 1, 0, 0); R.dx.clearRect(0, 0, R.dmg.width, R.dmg.height); R.dx.restore(); R.cells = []; R.erased = []; f(); }
     R.raf = requestAnimationFrame(loop);
   }
@@ -2234,7 +2285,7 @@
     removeEventListener('keydown', R.onKey, true); removeEventListener('keyup', R.onKey, true);
     removeEventListener('resize', R.onResize); document.removeEventListener('visibilitychange', R.onVis);
     R.cv.remove(); R.hud.remove();
-    document.documentElement.classList.remove('rompe-on', 'rompe-min');
+    document.documentElement.classList.remove('rompe-on', 'rompe-min', 'rompe-copia');
     stylus.hide(false);
     sfx('back');
   }

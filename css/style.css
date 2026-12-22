@@ -823,3 +823,4 @@ html.rompe-min .nav-arrow img { animation: none !important; opacity: 1 !importan
 .intro-start[hidden] { display: none; }
 /* iPhone en ahorro de batería: sin el botón de play de Safari encima de la funda */
 #intro-video::-webkit-media-controls-start-playback-button { display: none !important; -webkit-appearance: none; }
+html.rompe-copia .screen--top .carousel { opacity: 0 !important; }   /* minijuego: se ve la copia del lienzo, idéntica a lo que choca */
