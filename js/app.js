@@ -37,7 +37,7 @@
 
   const state = {
     route: { name: 'home' }, carousel: 0, menuSel: 0, libSel: 0,
-    busy: false, caseOpenedOnce: false, introDone: false, kbd: false, gameOpen: false
+    busy: false, introDone: false, kbd: false, gameOpen: false
   };
 
   /* ---------------------------------------------------------------
@@ -81,6 +81,8 @@
   const title = p => (lang === 'en' && p.title_en) ? p.title_en : p.title;
   // «Art direction» se escribe siempre así, sin pasar a mayúsculas
   const titleHtml = p => p.media && p.media.type === 'gallery' ? `<span class="tal-cual">${esc(title(p))}</span>` : esc(title(p));
+  // cartucho con rótulo propio en inglés: cambia solo en toda la web al cambiar de idioma
+  P.forEach(p => { if (p.cart_en) { const es = p.cart; Object.defineProperty(p, 'cart', { get: () => lang === 'en' ? p.cart_en : es }); } });
   const agency = p => (lang === 'en' && p.agency_en) ? p.agency_en : p.agency;
 
   function paintChrome() {
@@ -102,7 +104,28 @@
      --------------------------------------------------------------- */
   let soundOn = localStorage.getItem('sound') !== 'off';
   let actx = null, master = null;
-  const startup = new Audio(); startup.preload = 'none'; startup.volume = 0.5;
+  /* Encendido de la DS: suena una sola vez, programado al milisegundo sobre el vídeo de inicio.
+     Si el navegador bloquea el sonido automático, basta con tocar durante la intro; si nadie la toca, suena con el primer toque en Inicio. */
+  const startup = {
+    buf: null, src: null, done: false, late: false,
+    async load() {
+      if (this.buf || this.done) return;
+      try {
+        const O = window.OfflineAudioContext || window.webkitOfflineAudioContext, raw = await (await fetch('/assets/audio/encendido.m4a?v=4d133562')).arrayBuffer();
+        const b = await new Promise((ok, no) => new O(2, 44100, 44100).decodeAudioData(raw, ok, no)), d = b.getChannelData(0);
+        let i = 0; while (i < d.length && Math.abs(d[i]) < 0.004) i++;             // algunos navegadores dejan un silencio de unas milésimas al principio
+        this.from = i / b.sampleRate; this.buf = b;
+      } catch (e) {}
+    },
+    play(inSec, offset = 0) {                                                        // dentro de cuántos segundos y desde qué punto del sonido
+      const a = actx; if (this.done || !soundOn || !this.buf || !a || a.state !== 'running') return false;
+      this.done = true; const s = this.src = a.createBufferSource(), g = a.createGain(), at = a.currentTime + Math.max(0, inSec);
+      s.buffer = this.buf; g.gain.setValueAtTime(offset ? 0.0001 : 0.5, at); if (offset) g.gain.linearRampToValueAtTime(0.5, at + 0.03);
+      s.connect(g).connect(a.destination); s.start(at, this.from + offset); s.onended = () => { this.src = null; };
+      return true;
+    },
+    pause() { if (this.src) { try { this.src.stop(); } catch (e) {} this.src = null; } }
+  };
   const CUSTOM = {};
   (C.sound.custom || []).forEach(k => { CUSTOM[k] = `/assets/audio/${k}.mp3`; });
   function audio() {
@@ -119,6 +142,13 @@
   }
   let userGesture = false;
   ['pointerdown', 'keydown', 'touchstart'].forEach(ev => addEventListener(ev, () => { userGesture = true; audio(); }, { once: true, passive: true }));
+  // en iPhone el permiso de sonido llega al levantar el dedo, no al apoyarlo
+  const unlock = e => {
+    userGesture = true; const a = audio(); if (!a) return;
+    const go = () => { if (a.state !== 'running') return; ['pointerup', 'touchend', 'click', 'keydown'].forEach(ev => removeEventListener(ev, unlock, true)); if (startup.late && state.route.name === 'home') startup.play(0); startup.late = false; };
+    if (a.state === 'running') go(); else a.resume().then(go, () => {});
+  };
+  ['pointerup', 'touchend', 'click', 'keydown'].forEach(ev => addEventListener(ev, unlock, { capture: true, passive: true }));
   function tone(f, at, dur, type = 'triangle', vol = 0.06, to) {
     const a = actx, o = a.createOscillator(), g = a.createGain();
     o.type = type; o.frequency.setValueAtTime(f, at);
@@ -403,6 +433,7 @@
     if (el.quick.open) el.quick.close();
     if (el.viewer.open) closeViewer(true);
     if (r.name !== 'game') closeGame();
+    if (r.name !== 'ideas') playCarts();         // fuera del estuche, sus vídeos se paran
     voz.stop();                                  // al salir de «Sobre mí» o cambiar de idioma, la voz se corta
     if (r.name !== 'idea' && r.name !== 'user') mFicha(null);
     // móvil: cada sección nueva empieza arriba (no hereda el scroll de la ficha anterior)
@@ -447,10 +478,12 @@
         viewProject(r.id); if (on) startVideo(p, false, true);
       } else viewProject(r.id, { keepTop: true });                      // el vídeo sigue sonando
     }
-    else if (r.name === 'ideas') paintLibLabel(!!$('.slot.sel', el.slots));
+    else if (r.name === 'ideas') { paintCarts(); paintLibLabel(!!$('.slot.sel', el.slots)); }
     else if (r.name === 'home') {
       $$('.hot.px-btn', el.bottom).forEach(h => { h.dataset.label = t(MENU[+h.dataset.menu].key); h.setAttribute('aria-label', h.dataset.label); });
       PXM.paint(true);
+      const cc = carts()[state.carousel], cn = $('.cart3d', el.top);
+      if (cc && cc.cart_en && cn) { cn.style.setProperty('--img', `url('${cc.cart}')`); $('.front', cn).src = cc.cart; }
       $$('[data-car]', el.top).forEach(b => b.setAttribute('aria-label', t(+b.dataset.car < 0 ? 'prev' : 'next')));
     }
     else render();
@@ -779,18 +812,55 @@
   const COLS = [4.3, 26.0, 57.3, 77.8], ROWSY = [7.9, 36.4, 63.5];
   const libItems = () => carts().slice().sort((a, b) => (a.slot[1] - b.slot[1]) || (a.slot[0] - b.slot[0]));
   let libOrder = [];
+  /* Cada cartucho lleva en su pegatina un fragmento en bucle de su proyecto (assets/cart/vivo). El vídeo va debajo de un marco
+     con el hueco exacto de la imagen (assets/cart/marco), y debajo de todo queda siempre el cartucho original.
+     Solo se mueven con el estuche a la vista. */
+  const LIVE = new Set(['darin', 'revolut', 'education-pays', 'ecoembes', 'ultimate-skincare', 'disney-belleza', 'squeeze-it', 'jungle', 'direccion-de-arte']);
+  const frameOf = p => p.cart.replace('/assets/cart/', '/assets/cart/marco/');
+  const liveOK = () => !reduced() && !navigator.connection?.saveData;
+  function loadCarts() {
+    if (!liveOK()) return;
+    $$('video', el.slots).forEach(v => { if (!v.getAttribute('src')) { v.preload = 'auto'; v.src = `/assets/cart/vivo/${isMobile() ? 'm-' : ''}${v.dataset.id}.mp4`; } });
+  }
+  function playCarts() {
+    const on = liveOK() && !document.hidden && state.route.name === 'ideas';
+    if (on) loadCarts();
+    $$('video', el.slots).forEach(v => { if (on) { if (v.paused) v.play().catch(() => {}); } else v.pause(); });
+  }
+  document.addEventListener('visibilitychange', playCarts);
+  addEventListener('pointerup', () => { if (state.route.name === 'ideas') playCarts(); }, { passive: true });   // si el móvil no los dejó arrancar solos (ahorro de batería), empiezan al primer toque
+  function paintCarts() {
+    $$('.slot', el.slots).forEach(s => { const p = libOrder[+s.dataset.i]; s.setAttribute('aria-label', (p.client ? p.client + ': ' : '') + title(p)); if (p.cart_en) { $('.base', s).src = p.cart; const f = $('.frame', s); if (f) f.src = frameOf(p); } });
+  }
+  // el cartucho que sale volando conserva el fotograma que se estaba viendo
+  function freezeFace(up, slotEl) {
+    const c = slotEl && $('.cart.live', slotEl); if (!c) return;
+    const v = $('video', c), f = $('.frame', c), b = $('.base', c), k = document.createElement('canvas'); k.width = 520; k.height = 562; k.className = 'face front';
+    try {
+      const g = k.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(b, 0, 0, 520, 562);
+      const s = Math.max(434 / v.videoWidth, 362 / v.videoHeight), w = 434 / s, h = 362 / s;
+      g.drawImage(v, (v.videoWidth - w) / 2, (v.videoHeight - h) / 2, w, h, 43.5, 102, 434, 362); g.drawImage(f, 0, 0, 520, 562);
+      $('.front', up).replaceWith(k);
+    } catch (e) {}
+  }
   function buildLibrary() {
     libOrder = libItems();
     el.slots.innerHTML = libOrder.map((p, i) => `
       <a class="slot${p.game ? ' slot-game' : ''}" href="${p.game ? '/jugar/' : `/idea/${p.id}/`}" data-i="${i}" style="left:${COLS[p.slot[0]]}%;top:${ROWSY[p.slot[1]]}%;--d:${i * 45}ms"
          aria-label="${esc((p.client ? p.client + ': ' : '') + title(p))}">
-        <img src="${p.cart}" alt="" decoding="async" draggable="false">
+        <span class="cart"><img class="base" src="${p.cart}" alt="" decoding="async" draggable="false">${LIVE.has(p.id) ? `<video muted loop playsinline disablepictureinpicture preload="none" tabindex="-1" aria-hidden="true" data-id="${p.id}"></video><img class="frame" src="${frameOf(p)}" alt="" decoding="async" draggable="false">` : ''}</span>
       </a>`).join('');
+    $$('video', el.slots).forEach(v => {
+      v.muted = v.defaultMuted = true;
+      const on = () => v.parentNode.classList.add('live');              // solo se enseña cuando ya hay imagen en movimiento: nunca un hueco negro
+      v.addEventListener('playing', () => v.requestVideoFrameCallback ? v.requestVideoFrameCallback(on) : on());
+      v.addEventListener('error', () => v.parentNode.classList.remove('live'));
+    });
     $$('.slot', el.slots).forEach(s => {
       s.addEventListener('click', e => {
         e.preventDefault(); e.stopPropagation();
         if (state.busy) return;
-        insertCartridge(libOrder[+s.dataset.i], $('img', s).getBoundingClientRect(), s);
+        insertCartridge(libOrder[+s.dataset.i], $('.base', s).getBoundingClientRect(), s);
       });
       s.addEventListener('pointerenter', () => selectSlot(+s.dataset.i, true));
       s.addEventListener('focus', () => selectSlot(+s.dataset.i, true));
@@ -827,7 +897,6 @@
     const o = { duration: SLIDE_MS, easing: 'cubic-bezier(.6,0,.2,1)', fill: 'both' };
     const anims = [out.animate([at(0), at(k)], o), inn.animate([at(-k), at(0)], o)];
     const me = slide = { anims, out, toCase };
-    if (toCase) warmCase();
     return Promise.all(anims.map(a => a.finished)).then(() => { if (slide === me) { endSlide(); return true; } return false; }, () => false);
   }
   function endSlide() {
@@ -852,7 +921,8 @@
     el.library.getAnimations().forEach(a => a.cancel());
     el.library.style.opacity = '';
     applyShell(); fitCaseRot();
-    if (!el.slots.children.length) buildLibrary();
+    if (!el.slots.children.length) buildLibrary(); else paintCarts();
+    loadCarts();
     $$('.slot', el.slots).forEach(s => { s.style.visibility = ''; });
     // si vienes de una idea, el estuche ya está abierto y su cartucho queda marcado
     const fromIdea = prev && (prev.name === 'idea' || prev.name === 'game');
@@ -860,89 +930,10 @@
       const idx = libOrder.findIndex(p => p.id === prev.id);
       if (idx >= 0) selectSlot(idx, true);
     } else { $$('.slot', el.slots).forEach(s => s.classList.remove('sel')); paintLibLabel(false); }
-    caseAnim?.cancel(); caseAnim = null; dropLid();
-    el.caseEl.classList.remove('moving');
-    placeCase(!fromIdea);
-    if (fromIdea) { el.caseEl.classList.remove('closed'); el.caseEl.classList.add('opened'); if (from) slideSwap(true, from); return; }
-    // empieza cerrado y se abre solo al llegar (también se puede abrir antes tocándolo, con A o la cruceta)
-    el.caseEl.classList.remove('opened'); el.caseEl.classList.add('closed');
-    clearTimeout(caseTimer);
-    if (from) { slideSwap(true, from).then(ok => { if (ok && state.route.name === 'ideas') openCase(); }); return; }   // llega cerrado y se abre al pararse
-    caseTimer = setTimeout(() => { if (state.route.name === 'ideas') openCase(); }, 0);   // sin espera: se abre al llegar
+    // el estuche está siempre abierto, sin animación (Sofía, dic 2026)
+    if (from) slideSwap(true, from);
+    playCarts();
   }
-  let caseTimer = 0;
-
-  /* Apertura del estuche: tu animación (recortada, estabilizada y con el fondo fundido a blanco).
-     Empieza exactamente en tu foto del estuche cerrado y termina en la del abierto; no hay animación de cierre: al salir, el estuche se va abierto (Sofía, dic 2026).
-     Las fotos quedan siempre debajo: si el vídeo tarda o el navegador no lo deja reproducir, nunca se ve un hueco. */
-  const CASE_MS = 1400;
-  // cerrado, el estuche está centrado; al abrirse se desliza a su sitio a la vez que gira la tapa 
-  function placeCase(closed) {
-    const m = $('.case-media', el.caseEl);
-    m.style.transition = 'none'; el.caseEl.classList.toggle('mid', closed); void m.offsetWidth; m.style.transition = '';
-  }
-  let caseAnim = null;
-  const caseVid = $('.anim-open', el.caseEl);
-  function warmCase() {
-    if (caseVid.readyState < 2) { caseVid.preload = 'auto'; try { caseVid.load(); } catch (e) {} }
-    $$('.case-still', el.caseEl).forEach(im => im.decode && im.decode().catch(() => {}));
-  }
-  // retira el vídeo y deja las fotos
-  function dropLid() { caseVid.classList.remove('on'); caseVid.pause(); }
-  function animateLid() {
-    const v = caseVid;
-    el.caseEl.classList.add('moving');
-    let done = false, timer = 0, resolveFn;
-    const p = new Promise(res => { resolveFn = res; });
-    const finish = ok => {
-      if (done) return; done = true; clearTimeout(timer);
-      v.onended = null;
-      el.caseEl.classList.remove('moving');
-      if (ok) {
-        el.caseEl.classList.remove('closed', 'mid'); el.caseEl.classList.add('opened');
-        // el vídeo se queda quieto en su último fotograma: no hay cambio de imagen y por tanto no hay salto (la foto queda debajo, de reserva)
-        v.pause();
-      } else dropLid();
-      if (caseAnim === ctl) caseAnim = null;
-      resolveFn(ok);
-    };
-    const ctl = { cancel: () => finish(false), finished: p };
-    caseAnim = ctl;
-    if (reduced()) { finish(true); return p; }
-    const fallback = () => {
-      // sin vídeo: un fundido corto entre tus dos fotos
-      dropLid();
-      const to = $('.still-open', el.caseEl);
-      to.style.visibility = 'visible'; to.style.zIndex = '1';
-      const end = () => { to.style.visibility = ''; to.style.zIndex = ''; finish(true); };
-      to.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 320, easing: 'ease' }).finished.then(end, end);
-    };
-    try { v.currentTime = 0; } catch (e) {}
-    v.onended = () => finish(true);
-    const start = () => {
-      if (done) return;
-      const pr = v.play();
-      const show = () => { if (!done) { v.classList.add('on'); el.caseEl.classList.remove('mid'); } };
-      if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(show); else v.addEventListener('playing', show, { once: true });
-      timer = setTimeout(() => finish(true), CASE_MS + 1500);    // red de seguridad
-      if (pr && pr.catch) pr.catch(() => { if (!done) { clearTimeout(timer); v.classList.remove('on'); fallback(); } });
-    };
-    if (v.readyState >= 2) start();
-    else {
-      // aún no está listo: espera un instante muy corto; si no llega, fundido entre las fotos
-      const ready = () => { clearTimeout(t0); start(); };
-      const t0 = setTimeout(() => { v.removeEventListener('canplay', ready); if (!done) fallback(); }, 350);
-      v.addEventListener('canplay', ready, { once: true });
-      warmCase();
-    }
-    return p;
-  }
-  function openCase() {
-    if (state.route.name !== 'ideas' || slide || caseAnim || el.caseEl.classList.contains('opened')) return;
-    sfx('case');
-    animateLid().then(ok => { if (ok) state.caseOpenedOnce = true; });
-  }
-  el.caseEl.addEventListener('click', e => { if (!el.caseEl.classList.contains('opened') && !e.target.closest('.slot')) openCase(); });
 
   /* ---------------------------------------------------------------
      8. Insertar el cartucho → DS cerrada → se abre → se enciende
@@ -1002,7 +993,8 @@
     const fromCase = state.route.name === 'ideas';
     if (fromRect && fromRect.width) {
       const up = document.createElement('div'); up.className = 'fly-cart lift';
-      up.innerHTML = cart3d(item, { spin: false });
+      up.innerHTML = cart3d(item, { spin: false }); freezeFace(up, slotEl);
+      if (slotEl) $('.back', up).style.display = 'none';                 // sale de cara: en Safari la trasera se colaba por delante
       Object.assign(up.style, { left: fromRect.left + 'px', top: fromRect.top + 'px', width: fromRect.width + 'px', height: fromRect.height + 'px', perspective: '900px' });
       document.body.append(up); run.nodes.push(up);
       if (slotEl) slotEl.style.visibility = 'hidden';
@@ -1022,12 +1014,12 @@
         { transform: `translateY(${out}px) scale(1.07)`, filter: 'drop-shadow(0 22px 18px rgba(0,0,0,.18))' }
       ], { duration: 520, easing: 'cubic-bezier(.5,0,.75,.4)', fill: 'forwards' });
       // mientras sube, el estuche empieza a irse
-      if (fromCase && el.caseEl.classList.contains('opened')) await wait(260);
+      if (fromCase) await wait(260);
       else await rise.finished.catch(() => {});
       if (!alive()) return;
     }
     // 1) el estuche se desvanece, abierto
-    if (fromCase && el.caseEl.classList.contains('opened')) {
+    if (fromCase) {
       await A(el.library, [{ opacity: 1 }, { opacity: 0 }], { duration: 260, easing: 'ease-in', fill: 'forwards' }).finished.catch(() => {}); if (!alive()) return;
     }
     // 2) la DS de la idea aparece en su sitio, con las pantallas vacías.
@@ -1249,7 +1241,8 @@
   }
   // nunca dos vídeos a la vez
   document.addEventListener('play', e => {
-    $$('video').forEach(v => { if (v !== e.target && v !== el.introVideo && !v.paused) v.pause(); });
+    if (e.target.closest && e.target.closest('.slots')) return;        // los de los cartuchos van todos a la vez y sin sonido
+    $$('video').forEach(v => { if (v !== e.target && v !== el.introVideo && !v.closest('.slots') && !v.paused) v.pause(); });
     startup.pause();
   }, true);
 
@@ -1646,7 +1639,13 @@
     R.ctx = R.cv.getContext('2d');
     R.hud.querySelector('.rh-exit').addEventListener('click', () => rebuild(closeRompe));
     paintHud();
-    R.onMove = e => { R.target = e.clientX; if (R.topOnly && e.pointerType === 'mouse') R.cv.style.cursor = exitAt(e) ? 'pointer' : 'none'; };
+    R.onMove = e => {
+      if (R.tap) {                                                          // un toque para salir no mueve la barra; si arrastras, sí
+        if (Math.hypot(e.clientX - R.tap.x, e.clientY - R.tap.y) < 12) return;
+        R.tap = null; if (R.phase === 'ready') launch();
+      }
+      R.target = e.clientX; if (R.topOnly && e.pointerType === 'mouse') R.cv.style.cursor = exitAt(e) ? 'pointer' : 'none';
+    };
     // tocar «Minijuego» otra vez te saca: lo roto sube y se recompone
     // salidas: la barra de arriba sigue funcionando, y tocar fuera de la DS (o «Minijuego» otra vez) te saca
     const inside = (e, r) => r && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
@@ -1656,6 +1655,7 @@
       if (link) return () => { closeRompe(); link.click(); };
       const mb = $('.hot[data-menu="3"]', el.bottom);
       if (mb && inside(e, mb.getBoundingClientRect())) return closeRompe;
+      if (e.pointerType !== 'mouse' && inside(e, el.bottom.getBoundingClientRect())) return closeRompe;      // con el dedo, un toque en cualquier punto de la pantalla de abajo
       const sh = e.pointerType === 'mouse' ? el.top.getBoundingClientRect() : el.shell.getBoundingClientRect();   // con ratón, todo lo que no es la pantalla de arriba; con el dedo, fuera de la DS
       if (!inside(e, { left: sh.left, right: sh.right, top: sh.top, bottom: sh.bottom })) return closeRompe;
       return null;
@@ -1665,11 +1665,17 @@
       if (go && e.pointerType === 'mouse') { rebuild(go); return; }
       // con el dedo, salir es un toque corto; si arrastras para mover la barra, no sales
       R.tap = go ? { x: e.clientX, y: e.clientY, t: performance.now(), go } : null;
+      if (go) return;
       R.target = e.clientX; if (R.phase === 'ready') launch();
     };
     R.onUp = e => {
       const q = R.tap; R.tap = null;
-      if (q && Math.hypot(e.clientX - q.x, e.clientY - q.y) < 12 && performance.now() - q.t < 350) rebuild(q.go);
+      if (q && Math.hypot(e.clientX - q.x, e.clientY - q.y) < 12 && performance.now() - q.t < 700) {
+        // el mismo toque no puede abrir además lo que hay debajo en el menú
+        const mute = c => { if (Math.hypot(c.clientX - e.clientX, c.clientY - e.clientY) < 30) { c.preventDefault(); c.stopImmediatePropagation(); off(); } }, off = () => removeEventListener('click', mute, true);
+        addEventListener('click', mute, true); setTimeout(off, 450);
+        rebuild(q.go);
+      }
     };
     R.onKey = e => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -2258,7 +2264,6 @@
     if (el.quick.open) { if (k === 'b') el.quick.close(); return; }
     const r = state.route.name;
     // en el estuche, la primera pulsación de la cruceta solo marca el cartucho actual (no se salta ninguno)
-    if (r === 'ideas' && !el.caseEl.classList.contains('opened') && ['a', 'left', 'right', 'up', 'down'].includes(k)) { openCase(); return; }
     if (r === 'ideas' && ['left', 'right', 'up', 'down'].includes(k) && !$('.slot.sel', el.slots)) { selectSlot(state.libSel); return; }
     switch (k) {
       case 'left': case 'right': {
@@ -2449,9 +2454,9 @@
   function prefetchSoon() {
     // cuando el navegador está libre, adelanta lo más probable: estuche, cartuchos y la DS vertical
     if (prefetched) return; prefetched = true;
-    // los vídeos del estuche, cuando la intro ya ha terminado (no compiten con ella)
-    const warmLater = () => state.introDone ? warmCase() : setTimeout(warmLater, 800); warmLater();
-    const list = ['/assets/img/estuche-abierto.webp?v=72b5f6cf', '/assets/img/estuche-cerrado.webp?v=726155d5', SHELL.vert.src, '/assets/cart/_back.webp?v=fc864844', ...carts().map(c => c.cart)];
+    // los vídeos de los cartuchos, cuando la intro ya ha terminado (no compiten con ella)
+    const warmLater = () => { if (!state.introDone) { setTimeout(warmLater, 800); return; } if (!el.slots.children.length) buildLibrary(); loadCarts(); }; warmLater();
+    const list = ['/assets/img/estuche-abierto.webp?v=3122d56b', SHELL.vert.src, '/assets/cart/_back.webp?v=fc864844', ...carts().map(c => c.cart)];
     const run = () => { list.forEach((src, i) => setTimeout(() => { const im = new Image(); im.decoding = 'async'; im.src = src; }, i * 80)); };
     if (window.requestIdleCallback) requestIdleCallback(run, { timeout: 4000 }); else setTimeout(run, 2000);
   }
@@ -2487,6 +2492,7 @@
     sessionStorage.setItem('intro', '1');
     clearTimeout(introWatch);
     if (!state.rendered) render();
+    if (!fromVideo) { startup.pause(); startup.done = true; } else if (!startup.done && (!actx || actx.state !== 'running')) startup.late = true;
     const v = el.introVideo;
     const intro = el.intro;
     if (fromVideo && !reduced() && el.introVideo.classList.contains('aligned') && alignIntro()) {
@@ -2501,39 +2507,15 @@
     document.body.classList.remove('in-intro');
     setTimeout(() => { intro.hidden = true; v.pause(); v.removeAttribute('src'); v.load(); }, 700);
   }
-  const INTRO_SRC = (introTall ? '/assets/video/intro-vertical.mp4?v=55ae47d1' : '/assets/video/intro-horizontal.mp4?v=f0028992');   // sin «#t=…»: en Safari congelaba la imagen a mitad del vídeo (el póster ya enseña el primer fotograma)
+  const INTRO_SRC = (introTall ? '/assets/video/intro-vertical.mp4?v=51f75582' : '/assets/video/intro-horizontal.mp4?v=f0028992');   // sin «#t=…»: en Safari congelaba la imagen a mitad del vídeo (el póster ya enseña el primer fotograma)
   const INTRO_POSTER = introTall ? '/assets/img/intro-poster-vertical.webp?v=a90fe88a' : '/assets/img/intro-poster.webp?v=e1c10c13';
-  /* «Pulsa para encender»: la DS espera en su funda (primer fotograma del vídeo) hasta que la persona toca.
-     Ese toque es lo que permite al navegador reproducir el sonido de apertura. */
-  function armIntro() {
-    const v = el.introVideo;
-    v.src = INTRO_SRC; v.preload = 'auto'; alignIntro();
-    const hint = document.createElement('button');
-    hint.type = 'button'; hint.className = 'intro-start'; hint.textContent = t('powerOn');
-    el.intro.appendChild(hint);
-    const go = e => {
-      if (e && e.target && e.target.closest && e.target.closest('.intro-skip')) return;
-      if (e && e.type === 'keydown' && (e.key === 'Escape' || e.key === 'Tab' || e.metaKey || e.ctrlKey)) return;
-      el.intro.removeEventListener('click', go); removeEventListener('keydown', go);
-      hint.remove();
-      userGesture = true; audio();
-      // desbloquea el sonido dentro del propio gesto (Safari lo exige) y lo deja listo para la campana
-      if (soundOn) {
-        startup.src = '/assets/audio/startup.mp3?v=c246e3be'; startup.muted = true;
-        const pr = startup.play(); const back = () => { startup.pause(); startup.muted = false; startup.currentTime = C.sound.chime.from; };
-        if (pr && pr.then) pr.then(back, () => { startup.muted = false; }); else back();
-      }
-      startIntro();
-    };
-    el.intro.addEventListener('click', go);
-    addEventListener('keydown', go);
-    requestAnimationFrame(() => hint.focus({ preventScroll: true }));
-  }
   function startIntro() {
     if (state.introStarted) return; state.introStarted = true;
     $('.rotate', el.intro)?.remove();
     const v = el.introVideo;
     alignIntro();
+    if (soundOn) audio();
+    startup.load();
     // no arranca hasta que el navegador calcula que puede llegar al final SIN pararse (mientras, se ve tu frame de la funda)
     let started = false;
     const giveUp = setTimeout(() => { if (!started) finishIntro(false); }, 14000);  // red lentísima: entra directo
@@ -2551,15 +2533,14 @@
           else { still = 0; lastT = v.currentTime; }
         }, 500);
         // campana de la DS justo cuando la consola se abre (si el navegador deja reproducir sonido)
-        const ch = C.sound.chime; let rang = false;
-        v.addEventListener('timeupdate', () => {
-          if (rang || !soundOn || v.currentTime < ch.atVideoSecond) return; rang = true;
-          if (!startup.getAttribute('src')) startup.src = '/assets/audio/startup.mp3?v=c246e3be';
-          startup.muted = false; startup.currentTime = ch.from;
-          startup.play().catch(() => {});
-          const stop = () => { if (startup.currentTime >= ch.to) { startup.pause(); startup.removeEventListener('timeupdate', stop); } };
-          startup.addEventListener('timeupdate', stop);
-        });
+        const T = C.sound.chime.atVideoSecond;
+        const ring = () => {
+          if (state.introDone || startup.done) return;
+          const left = T - v.currentTime;
+          if (!v.paused && left < 0.25 && left > -0.6) startup.play(left - (actx?.outputLatency || actx?.baseLatency || 0), Math.max(0, -left));
+          if (left > -0.6) requestAnimationFrame(ring);
+        };
+        requestAnimationFrame(ring);
         alignIntro();
         v.play().catch(() => finishIntro(false));
       };

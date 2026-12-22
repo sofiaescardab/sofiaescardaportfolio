@@ -375,40 +375,34 @@ body.debug .hw, body.debug .dp, body.debug .mic, body.debug .hot { opacity: 1; o
 body.debug .dpad { outline: 1px dashed blue; }
 
 /* ================= Estuche de ideas ================= */
-/* el estuche abierto mide lo mismo que tu DS (≈ 1,05 × su ancho), para que la escala sea coherente */
-.library { width: min(98.7vw, calc((100dvh - var(--bar) - 44px) * 1014 / 990 * 1.05), 1155px, calc((100dvh - var(--bar) - 120px) * 1084 / 740)); display: flex; flex-direction: column; align-items: stretch; gap: 10px; }
+/* el estuche abierto es tan alto como la DS abierta (la consola ocupa .94 de su foto): mismo tamaño y mismo peso en la página */
+.library { --ds: min(94vw, calc((100dvh - var(--bar) - 44px) * 1014 / 990), 1100px); width: min(96vw, calc(var(--ds) * .9176 * 1084 / 740)); display: flex; flex-direction: column; align-items: stretch; gap: 10px; }
 .case-rot { position: relative; width: 100%; aspect-ratio: 1084 / 740; container-type: size; }
 .case { position: absolute; inset: 0; }
 /* lienzo de tus imágenes y del vídeo (1180×920) colocado sobre la caja del estuche abierto (1084×740), con aire para la sombra */
 .case-media { position: absolute; left: -3.598%; top: -7.973%; width: 108.856%; height: 124.324%; pointer-events: none; }
-.case-media { z-index: 0; transition: transform 1.25s cubic-bezier(.5,0,.25,1); }
-.case.mid .case-media { transform: translateX(-22.7%); }
-.case-still, .case-anim { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; user-select: none; display: block; object-fit: fill; background: transparent; }
-/* el vídeo es opaco y su fondo ya es blanco puro: tapa por completo las fotos de debajo, sin transparencias */
-.case-anim { opacity: 0; z-index: 2; }
-.case.moving .case-media:has(.case-anim.on) .case-still { visibility: hidden; }
-.case-anim.on { opacity: 1; }
-.still-open { visibility: hidden; }
-.case.opened .still-open { visibility: visible; }
-.case.opened .still-closed { visibility: hidden; }
-.case.closed { cursor: pointer; }
-.slots { position: absolute; inset: 0; z-index: 1; }   /* siempre por encima del vídeo del estuche, que se queda en su último fotograma */
-.slot { position: absolute; width: 18.1%; aspect-ratio: 520 / 562; transition: transform .16s ease, filter .16s ease; filter: drop-shadow(0 1px 1px rgba(0,0,0,.45)); }
-.slot img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
-.case:not(.opened) .slot { opacity: 0; pointer-events: none; }
-.case.opened .slot { animation: cart-seat .32s cubic-bezier(.2,.8,.3,1.15) var(--d, 0ms) both; }
+.case-still { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; user-select: none; display: block; object-fit: fill; background: transparent; }
+.slots { position: absolute; inset: 0; z-index: 1; }
+.slot { position: absolute; width: 18.1%; aspect-ratio: 520 / 562; transition: transform .16s ease; }
+.slot .base { transition: filter .16s ease; filter: drop-shadow(0 1px 1px rgba(0,0,0,.45)); }   /* la sombra, solo en la foto fija: no se recalcula con cada fotograma */
+.cart, .cart img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+/* el vídeo ocupa justo la ventana de la pegatina; el marco de encima (el propio cartucho) recorta la forma exacta */
+.cart video { position: absolute; left: 8.37%; top: 18.15%; width: 83.46%; height: 64.41%; object-fit: cover; visibility: hidden; pointer-events: none; background: none; }
+.cart .frame { visibility: hidden; }
+.cart.live video, .cart.live .frame { visibility: inherit; }
 
-@keyframes cart-seat { from { opacity: 0; transform: translateY(-6%) scale(1.03); } }
-.slot:hover, .slot:focus-visible, .slot.sel { transform: translateY(-3.5%) scale(1.02); filter: drop-shadow(0 7px 6px rgba(0,0,0,.32)); z-index: 2; outline: none; }
+.slot:hover, .slot:focus-visible, .slot.sel { transform: translateY(-3.5%) scale(1.02); z-index: 2; outline: none; }
+.slot:hover .base, .slot:focus-visible .base, .slot.sel .base { filter: drop-shadow(0 7px 6px rgba(0,0,0,.32)); }
 body.kbd .slot.sel::after { content: ''; position: absolute; inset: -4%; border: 2px solid var(--navy); border-radius: 4%; }
-.slot:active { transform: translateY(-1%); filter: drop-shadow(0 2px 2px rgba(0,0,0,.35)); }
+.slot:active { transform: translateY(-1%); }
+.slot:active .base { filter: drop-shadow(0 2px 2px rgba(0,0,0,.35)); }
 .lib-label { order: -1; position: relative; z-index: 6; margin: 0 0 18px; min-height: 24px; text-align: center; font-size: var(--ds-s); line-height: 24px; word-spacing: 4px; text-transform: uppercase; color: var(--ink-soft); -webkit-font-smoothing: none; }
 .lib-label b { font-weight: normal; color: var(--ink); margin-right: .9em; }
 .lib-label span { margin-left: .9em; }
 /* móvil vertical: el estuche se gira para que los cartuchos sean grandes y fáciles de pulsar */
-.case-rot.rotated { aspect-ratio: 740 / 1084; width: min(100%, calc((100dvh - var(--bar) - 130px) * 740 / 1084)); margin: 0 auto; }
+.case-rot.rotated { aspect-ratio: 740 / 1084; width: min(100vw, calc((100dvh - var(--bar) - 84px) * 740 / 1084)); left: 50%; transform: translateX(-50%); }   /* en móvil, todo el ancho, como la DS */
 .case-rot.rotated .case { inset: auto; left: 50%; top: 50%; width: 100cqh; height: 100cqw; transform: translate(-50%, -50%) rotate(90deg); }
-.case-rot.rotated .slot img { transform: rotate(-90deg) scale(.93); }
+.case-rot.rotated .cart { transform: rotate(-90deg) scale(.93); }
 
 /* ================= Cartucho → DS cerrada → se abre ================= */
 .fly-cart { position: fixed; z-index: 61; pointer-events: none; filter: drop-shadow(0 10px 12px rgba(0,0,0,.25)); }
@@ -525,7 +519,7 @@ body.v-mode .stage { position: static; min-height: 100dvh; padding: calc(var(--b
   .topbar { padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); }
   .topbar-left { gap: 14px; }
 }
-@media (orientation: portrait) and (max-width: 1024px) { .library { width: min(100vw - 20px, 640px); } .library { margin-top: 14px; } }
+@media (orientation: portrait) and (max-width: 1024px) { .library { width: 96vw; } .library { margin-top: 14px; } }
 @media (max-width: 380px) { .topbar { } .topbar-left { gap: 12px; } }
 
 /* ================= Móvil en horizontal: tu diseño original de la DS, a toda la altura ================= */
@@ -564,8 +558,6 @@ body.gated .topbar, body.gated .sound, body.gated .intro-skip { visibility: hidd
 /* brillo y sombreado de la tapa: solo dentro de su silueta (sin esquinas rectangulares) */
 .lid-in .lid-sheen, .lid-in .lid-shade {
   -webkit-mask: url('../assets/img/estuche.webp?v=0eac7ba0') 0 0 / calc(100% * 1084 / 541) 100% no-repeat; mask: url('../assets/img/estuche.webp?v=0eac7ba0') 0 0 / calc(100% * 1084 / 541) 100% no-repeat; }
-.lid-out .lid-sheen, .lid-out .lid-shade {
-  -webkit-mask: url('../assets/img/estuche-cerrado.webp?v=726155d5') 0 0 / 100% 100% no-repeat; mask: url('../assets/img/estuche-cerrado.webp?v=726155d5') 0 0 / 100% 100% no-repeat; }
 
 
 /* =====================================================================
@@ -801,8 +793,7 @@ html.rompe-min .nav-arrow img { animation: none !important; opacity: 1 !importan
 /* Entre la consola y el estuche: los dos se deslizan juntos, sin provocar scroll */
 .stage.sliding { overflow: clip; }
 .stage.sliding .ds, .stage.sliding .library { will-change: transform; pointer-events: none; }
-.stage.sliding .slot { filter: none !important; transition: none !important; }   /* Safari deja un cuadradito negro si mueve estas sombras */
-.library.leaving .slot { animation: none !important; }   /* al irse, los cartuchos ya están en su sitio */
+.stage.sliding .slot, .stage.sliding .slot .base { filter: none !important; transition: none !important; }   /* Safari deja un cuadradito negro si mueve estas sombras */
 .stage.sliding .ds { z-index: 1; }   /* el lienzo blanco de la foto del estuche no tapa la consola */
 
 /* los bloques de texto empiezan en un píxel entero: márgenes interiores redondeados (la letra no se apoya a medio píxel) */
@@ -819,3 +810,9 @@ html.rompe-min .nav-arrow img { animation: none !important; opacity: 1 !importan
   .lib-label { position: absolute; left: 0; right: 0; bottom: 100%; margin: 0 0 20px; }
 }
 @media (orientation: portrait) and (min-width: 761px) and (max-width: 1024px) { .library { top: -7px; } }
+/* ordenador y tableta apaisada: título y estuche se centran juntos entre el menú y el borde de abajo */
+@media (orientation: landscape) and (min-height: 501px) {
+  body .stage:has(> .library:not([hidden]):not(.leaving)) { padding-bottom: 0; }
+  .library { margin-top: 30px; } .lib-label { margin-bottom: 6px; }
+}
+@media (max-width: 500px) { .library { margin-top: 26px; } .lib-label { margin-bottom: 14px; } }
