@@ -105,14 +105,14 @@ body.game-open .game-bar { display: none; }
 
 /* ================= Intro ================= */
 .intro { position: fixed; inset: 0; z-index: 40; background: #fff; display: grid; place-items: center; }
-.intro video { width: 100%; height: 100%; object-fit: contain; }
-.intro video.aligned { position: absolute; max-width: none; object-fit: fill; }
+.intro video { width: 100%; height: 100%; object-fit: contain; background: var(--funda) center / contain no-repeat; }   /* la funda va también debajo: ni un instante en blanco al arrancar */
+.intro video.aligned { position: absolute; max-width: none; object-fit: fill; background-size: 100% 100%; }
 .intro.out.match { animation-duration: .5s; animation-delay: 0s; animation-timing-function: ease-in-out; }
 .intro-skip { position: absolute; right: max(18px, env(safe-area-inset-right)); bottom: calc(14px + var(--safe-b)); z-index: 3; font-size: var(--ui); text-transform: uppercase; color: #9a9a9a; padding: 10px 4px; -webkit-font-smoothing: none; opacity: 0; animation: fade-in .4s ease 1.2s forwards; }
 .intro-skip:hover, .intro-skip:focus-visible { color: var(--ink); }
 /* «Pulsa para encender»: mismo estilo que el resto de textos de interfaz, con un parpadeo lento de consola */
 .intro { cursor: pointer; }
-.intro-start { position: absolute; left: 50%; bottom: calc(22px + var(--safe-b)); transform: translateX(-50%); z-index: 3; font-size: var(--ui); line-height: var(--ds-s); text-transform: uppercase; color: var(--ink); padding: 10px 6px; -webkit-font-smoothing: none; opacity: 0; animation: fade-in .4s ease .3s forwards, ps-pulse 1.8s linear .7s infinite; outline: none; }
+.intro-start { position: absolute; left: 50%; bottom: calc(14px + var(--safe-b)); transform: translateX(-50%); z-index: 3; font-size: var(--ui); line-height: var(--ds-s); text-transform: uppercase; color: var(--ink); padding: 10px 6px; -webkit-font-smoothing: none; opacity: 0; animation: fade-in .4s ease .3s forwards, ps-pulse 1.8s linear .7s infinite; outline: none; }
 body.gated .intro-start { visibility: hidden; }
 .intro.out { animation: intro-out .55s ease .12s forwards; pointer-events: none; }
 .intro.out.fast { animation-duration: .3s; animation-delay: 0s; }

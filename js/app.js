@@ -104,27 +104,11 @@
      --------------------------------------------------------------- */
   let soundOn = localStorage.getItem('sound') !== 'off';
   let actx = null, master = null;
-  /* Encendido de la DS: suena una sola vez, programado al milisegundo sobre el vídeo de inicio.
-     Si el navegador bloquea el sonido automático, basta con tocar durante la intro; si nadie la toca, suena con el primer toque en Inicio. */
+  /* Encendido de la DS: va grabado DENTRO de los vídeos de inicio (tools/intro_sonido.py), en el instante en que se enciende el piloto.
+     Suena como el sonido de cualquier vídeo: solo ahí y nunca después. */
   const startup = {
-    buf: null, src: null, done: false, late: false,
-    async load() {
-      if (this.buf || this.done) return;
-      try {
-        const O = window.OfflineAudioContext || window.webkitOfflineAudioContext, raw = await (await fetch('/assets/audio/encendido.m4a?v=4d133562')).arrayBuffer();
-        const b = await new Promise((ok, no) => new O(2, 44100, 44100).decodeAudioData(raw, ok, no)), d = b.getChannelData(0);
-        let i = 0; while (i < d.length && Math.abs(d[i]) < 0.004) i++;             // algunos navegadores dejan un silencio de unas milésimas al principio
-        this.from = i / b.sampleRate; this.buf = b;
-      } catch (e) {}
-    },
-    play(inSec, offset = 0) {                                                        // dentro de cuántos segundos y desde qué punto del sonido
-      const a = actx; if (this.done || !soundOn || !this.buf || !a || a.state !== 'running') return false;
-      this.done = true; const s = this.src = a.createBufferSource(), g = a.createGain(), at = a.currentTime + Math.max(0, inSec);
-      s.buffer = this.buf; g.gain.setValueAtTime(offset ? 0.0001 : 0.5, at); if (offset) g.gain.linearRampToValueAtTime(0.5, at + 0.03);
-      s.connect(g).connect(a.destination); s.start(at, this.from + offset); s.onended = () => { this.src = null; };
-      return true;
-    },
-    pause() { if (this.src) { try { this.src.stop(); } catch (e) {} this.src = null; } }
+    paint() { const v = el.introVideo; if (!v) return; v.removeAttribute('muted'); v.volume = 1; v.muted = !soundOn; },
+    pause() { if (el.introVideo) el.introVideo.muted = true; }
   };
   const CUSTOM = {};
   (C.sound.custom || []).forEach(k => { CUSTOM[k] = `/assets/audio/${k}.mp3`; });
@@ -145,7 +129,7 @@
   // en iPhone el permiso de sonido llega al levantar el dedo, no al apoyarlo
   const unlock = e => {
     userGesture = true; const a = audio(); if (!a) return;
-    const go = () => { if (a.state !== 'running') return; ['pointerup', 'touchend', 'click', 'keydown'].forEach(ev => removeEventListener(ev, unlock, true)); if (startup.late && state.route.name === 'home') startup.play(0); startup.late = false; };
+    const go = () => { if (a.state !== 'running') return; ['pointerup', 'touchend', 'click', 'keydown'].forEach(ev => removeEventListener(ev, unlock, true)); };
     if (a.state === 'running') go(); else a.resume().then(go, () => {});
   };
   ['pointerup', 'touchend', 'click', 'keydown'].forEach(ev => addEventListener(ev, unlock, { capture: true, passive: true }));
@@ -249,7 +233,7 @@
   }
   el.sound.addEventListener('click', () => {
     soundOn = !soundOn; localStorage.setItem('sound', soundOn ? 'on' : 'off'); paintSound(); sfx('accept');
-    if (!soundOn) { startup.pause(); voz.pause(); }
+    if (!state.introDone) startup.paint(); if (!soundOn) { startup.pause(); voz.pause(); }
   });
 
   /* ---------------------------------------------------------------
@@ -1228,6 +1212,7 @@
   }
   // nunca dos vídeos a la vez
   document.addEventListener('play', e => {
+    if (e.target === el.introVideo) return;                            // el de inicio lleva su propio sonido
     if (e.target.closest && e.target.closest('.slots')) return;        // los de los cartuchos van todos a la vez y sin sonido
     $$('video').forEach(v => { if (v !== e.target && v !== el.introVideo && !v.closest('.slots') && !v.paused) v.pause(); });
     startup.pause();
@@ -1724,29 +1709,43 @@
     for (const n of sp.children) {
       const cs = getComputedStyle(n); if (cs.display === 'none') continue;
       const w = parseFloat(cs.width), h = parseFloat(cs.height), M = mat(cs.transform), cx = n.offsetLeft + w / 2 - W / 2, cy = n.offsetTop + h / 2 - H / 2;
-      const T = S.multiply(new DOMMatrix().translate(cx, cy)).multiply(M);
-      const at = (u, v) => { const X = (u - 0.5) * w, Y = (v - 0.5) * h, z = T.m13 * X + T.m23 * Y + T.m43, k = P / (P - z); return [(ox + (T.m11 * X + T.m21 * Y + T.m41) * k) * dpr, (oy + (T.m12 * X + T.m22 * Y + T.m42) * k) * dpr]; };
+      const T0 = S.multiply(new DOMMatrix().translate(cx, cy)).multiply(M);
+      const at = (u, v, dz = 0) => { const T = dz ? T0.translate(0, 0, dz) : T0, X = (u - 0.5) * w, Y = (v - 0.5) * h, z = T.m13 * X + T.m23 * Y + T.m43, k = P / (P - z); return [(ox + (T.m11 * X + T.m21 * Y + T.m41) * k) * dpr, (oy + (T.m12 * X + T.m22 * Y + T.m42) * k) * dpr]; };
       const [p, q, r] = [at(0, 0), at(1, 0), at(0, 1)], facing = (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]) > 0;
       const face = n.classList.contains('face'), shadow = n.classList.contains('cart-shadow');
       if (face && !facing) continue;
-      draw.push({ n, cs, w, h, at, face, shadow, z: T.m43 });
+      draw.push({ n, cs, w, h, at, face, shadow, z: T0.m43, d: M.m43 });
     }
     draw.sort((a, c) => c.shadow - a.shadow || a.z - c.z);
+    // el cartucho se dibuja mucho más grande y se reduce después: bordes lisos y detalle limpio también de canto
+    let K = 4; while (K > 1 && Math.max(b.width, b.height) * dpr * K > 1800) K /= 2;
+    const mg = Math.ceil(b.height * 0.2 * dpr), X0 = Math.floor(b.left * dpr) - mg, Y0 = Math.floor(b.top * dpr) - mg, BW = Math.ceil(b.width * dpr) + 2 * mg, BH = Math.ceil(b.height * dpr) + 2 * mg;
+    const big = document.createElement('canvas'); big.width = BW * K; big.height = BH * K; const X = big.getContext('2d');
+    // reduce a la mitad tantas veces como haga falta: así no se pierden líneas finas en ningún navegador
+    const shrink = (im, w, h) => {
+      let iw = im.naturalWidth || im.width, ih = im.naturalHeight || im.height;
+      for (;;) {
+        const nw = Math.max(w, Math.ceil(iw / 2)), nh = Math.max(h, Math.ceil(ih / 2)), o = document.createElement('canvas'); o.width = nw; o.height = nh;
+        const c = o.getContext('2d'); c.imageSmoothingQuality = 'high'; c.drawImage(im, 0, 0, nw, nh); if (nw === w && nh === h) return o; im = o; iw = nw; ih = nh;
+      }
+    };
     const tex = (im, w, h, tint, dark) => {
-      const o = document.createElement('canvas'); o.width = Math.max(1, Math.round(w * dpr)); o.height = Math.max(1, Math.round(h * dpr));
-      const c = o.getContext('2d', { willReadFrequently: true }); c.imageSmoothingQuality = 'high'; c.drawImage(im, 0, 0, o.width, o.height);
+      const o = shrink(im, Math.max(1, Math.round(w)), Math.max(1, Math.round(h))), c = o.getContext('2d');
       if (tint || dark) { c.globalCompositeOperation = 'source-atop'; c.fillStyle = tint || `rgba(0,0,0,${dark})`; c.fillRect(0, 0, o.width, o.height); }
       return o;
     };
+    const up = (e, dz) => (u, v) => { const q = e.at(u, v, dz); return [(q[0] - X0) * K, (q[1] - Y0) * K]; };
+    const len = (a, c) => Math.hypot(a[0] - c[0], a[1] - c[1]);
+    const fitTex = (im, e, tint, dark) => { const f = up(e), W2 = Math.max(len(f(0, 0), f(1, 0)), len(f(0, 1), f(1, 1))), H2 = Math.max(len(f(0, 0), f(0, 1)), len(f(1, 0), f(1, 1))); return tex(im, Math.min(im.naturalWidth, Math.max(8, W2)), Math.min(im.naturalHeight, Math.max(8, H2)), tint, dark); };
     // malla de triángulos (cada uno se pasa medio píxel del siguiente para que no queden juntas)
     const mesh = (o, at, N) => {
       const tri = (A, B, C, a, c, e) => {                      // a, c, e: puntos en pantalla · A, B, C: en la textura
         const D = (B[0] - A[0]) * (C[1] - A[1]) - (C[0] - A[0]) * (B[1] - A[1]);
         const f = i => [((c[i] - a[i]) * (C[1] - A[1]) - (e[i] - a[i]) * (B[1] - A[1])) / D, ((e[i] - a[i]) * (B[0] - A[0]) - (c[i] - a[i]) * (C[0] - A[0])) / D];
         const [m, k] = f(0), [l, t] = f(1), gx = (a[0] + c[0] + e[0]) / 3, gy = (a[1] + c[1] + e[1]) / 3;
-        x.save(); x.setTransform(1, 0, 0, 1, 0, 0); x.beginPath();
-        [a, c, e].forEach((p, i) => { const L = Math.hypot(p[0] - gx, p[1] - gy) || 1, X = p[0] + (p[0] - gx) / L * 1.2, Y = p[1] + (p[1] - gy) / L * 1.2; if (i) x.lineTo(X, Y); else x.moveTo(X, Y); });
-        x.clip(); x.setTransform(m, l, k, t, a[0] - m * A[0] - k * A[1], a[1] - l * A[0] - t * A[1]); x.drawImage(o, 0, 0); x.restore();
+        X.save(); X.setTransform(1, 0, 0, 1, 0, 0); X.beginPath();
+        [a, c, e].forEach((p, i) => { const L = Math.hypot(p[0] - gx, p[1] - gy) || 1, Q = p[0] + (p[0] - gx) / L * 1.2, Y = p[1] + (p[1] - gy) / L * 1.2; if (i) X.lineTo(Q, Y); else X.moveTo(Q, Y); });
+        X.clip(); X.setTransform(m, l, k, t, a[0] - m * A[0] - k * A[1], a[1] - l * A[0] - t * A[1]); X.drawImage(o, 0, 0); X.restore();
       };
       for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
         const u = i / N, v = j / N, U = (i + 1) / N, V2 = (j + 1) / N, t = (a, c) => [a * o.width, c * o.height];
@@ -1768,11 +1767,13 @@
       tc.putImageData(out, 0, 0); x.save(); x.setTransform(1, 0, 0, 1, 0, 0); x.drawImage(t, L, T); x.restore();
     };
     const mask = (css.getPropertyValue('--img').match(/url\(['"]?([^'")]+)/) || [])[1], body = mask && await loadImg(mask), sh = await loadImg('/assets/img/sombra-cartucho.webp?v=97dcfd32');
+    const zs = draw.filter(e => !e.face && !e.shadow).map(e => e.d).sort((a, c) => a - c), gap = zs.length > 1 ? zs[1] - zs[0] : 0, dir = draw.length && draw[0].at ? Math.sign(S.m33) || 1 : 1;
     for (const e of draw) {
-      if (e.shadow) { if (sh) soft(tex(sh, e.w, e.h), e.at); }
-      else if (e.face) { if (e.n.naturalWidth) mesh(tex(e.n, e.w, e.h, null, 1 - (parseFloat((e.cs.filter.match(/brightness\(([\d.]+)/) || [])[1] ?? 1))), e.at, 8); }
-      else if (body) mesh(tex(body, e.w, e.h, e.cs.backgroundColor), e.at, 2);
+      if (e.shadow) { if (sh) soft(tex(sh, e.w * dpr, e.h * dpr), e.at); }
+      else if (e.face) { if (e.n.naturalWidth) mesh(fitTex(e.n, e, null, 1 - (parseFloat((e.cs.filter.match(/brightness\(([\d.]+)/) || [])[1] ?? 1))), up(e), 8); }
+      else if (body) { const o = fitTex(body, e, e.cs.backgroundColor), last = e.d === (dir > 0 ? zs[zs.length - 1] : zs[0]), N = last ? 1 : 6; for (let i = 0; i < N; i++) mesh(o, up(e, dir * gap * i / N), 2); }   // canto macizo, sin dientes
     }
+    x.save(); x.setTransform(1, 0, 0, 1, 0, 0); x.drawImage(shrink(big, BW, BH), X0, Y0); x.restore();
   }
 
   async function snapshotUI(W, H, dpr, bgOnly) {
@@ -1837,12 +1838,12 @@
     const cv = document.createElement('canvas'); cv.width = R.snap.width; cv.height = R.snap.height;
     if (w < 1 || h < 1) return cv;
     const x = cv.getContext('2d'), im = R.snap.getContext('2d').getImageData(x0, y0, w, h), a = im.data, b = R.bg.getContext('2d').getImageData(x0, y0, w, h).data;
-    for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) < 3 && Math.abs(a[i + 1] - b[i + 1]) < 3 && Math.abs(a[i + 2] - b[i + 2]) < 3) a[i + 3] = 0;
+    for (let i = 0; i < a.length; i += 4) if (a[i] === b[i] && a[i + 1] === b[i + 1] && a[i + 2] === b[i + 2]) a[i + 3] = 0;
     x.putImageData(im, x0, y0); return cv;
   }
 
   async function build() {
-    const R = rompe, W = innerWidth, H = innerHeight, dpr = Math.min(2, devicePixelRatio || 1);
+    const R = rompe, W = innerWidth, H = innerHeight, dpr = Math.min(R.topOnly ? 3 : 2, devicePixelRatio || 1);   // los móviles tienen 3 píxeles por punto: la copia, igual de nítida que la web
     const hudH = Math.max(40, R.hud.getBoundingClientRect().height);
     const unit = Math.min(W, H); let c = R.v === 1 ? Math.max(8, Math.min(16, Math.round(unit * 0.017))) : Math.max(4, Math.min(9, Math.round(unit * 0.0095)));   // en Píxel, píxeles grandes
     const was = R.sol && R.ball && R.phase === 'play' ? { g: R.geo, x: R.ball.x, y: R.ball.y } : null; R.building = true;
@@ -1923,7 +1924,7 @@
     }
     const mark = R.mark = new Uint8Array(w * h), many = new Uint16Array(g.cols * g.rows), some = new Uint8Array(g.cols * g.rows), S = c * d, end = Math.min(h, Math.ceil(g.fB * d)), rgt = Math.min(w, Math.ceil(g.fR * d));
     for (let Y = Math.max(0, Math.floor(g.fT * d)); Y < end; Y++) for (let X = Math.max(0, Math.floor(g.fL * d)); X < rgt; X++) {
-      const i = Y * w + X, k = i * 4, q = Math.abs(A[k] - B[k]) + Math.abs(A[k + 1] - B[k + 1]) + Math.abs(A[k + 2] - B[k + 2]); if (q < 3) continue;
+      const i = Y * w + X, k = i * 4, q = Math.abs(A[k] - B[k]) + Math.abs(A[k + 1] - B[k + 1]) + Math.abs(A[k + 2] - B[k + 2]); if (!q) continue;
       const n = Math.floor(Y / S) * g.cols + Math.floor(X / S); some[n] = 1; if (q > 90) { mark[i] = 1; many[n]++; }
     }
     // un cuadro con apenas unos píxeles de esquina junto a otro lleno no cuenta como pieza aparte
@@ -2551,30 +2552,34 @@
     sessionStorage.setItem('intro', '1');
     clearTimeout(introWatch);
     if (!state.rendered) render();
-    if (!fromVideo) { startup.pause(); startup.done = true; } else if (!startup.done && (!actx || actx.state !== 'running')) startup.late = true;
+    if (!fromVideo) startup.pause();
     const v = el.introVideo;
     const intro = el.intro;
     if (fromVideo && !reduced() && el.introVideo.classList.contains('aligned') && alignIntro()) {
       // la consola del vídeo y la de la web están en el mismo sitio y con el mismo color:
       // el vídeo se funde y solo cambia lo que hay dentro de las pantallas
       intro.classList.add('out', 'match');
-      sfx('power');
     } else {
       intro.classList.add('out', 'fast');
       if (!el.ds.hidden) powerOn();
     }
     document.body.classList.remove('in-intro');
-    setTimeout(() => { intro.hidden = true; v.pause(); v.removeAttribute('src'); v.load(); }, 700);
+    setTimeout(() => { intro.hidden = true; }, 700);
+    // la imagen termina antes que el sonido: el vídeo sigue por detrás, ya sin verse, hasta que la campana se apaga
+    const clean = () => { v.pause(); v.removeAttribute('src'); v.load(); };
+    if (fromVideo && !v.ended && !v.muted) { const k = setTimeout(clean, 3000); v.addEventListener('ended', () => { clearTimeout(k); setTimeout(clean, 700); }, { once: true }); }
+    else setTimeout(clean, 700);
   }
-  const INTRO_SRC = (introTall ? '/assets/video/intro-vertical.mp4?v=51f75582' : '/assets/video/intro-horizontal.mp4?v=29ff770e');   // sin «#t=…»: en Safari congelaba la imagen a mitad del vídeo (el póster ya enseña el primer fotograma)
+  const INTRO_SRC = (introTall ? '/assets/video/intro-vertical.mp4?v=13c4d2cf' : '/assets/video/intro-horizontal.mp4?v=133b6abc');   // sin «#t=…»: en Safari congelaba la imagen a mitad del vídeo (el póster ya enseña el primer fotograma)
+  const INTRO_END = introTall ? 6.87 : 6.07;   // segundo en que acaba la imagen (después solo queda la cola del sonido)
   const INTRO_POSTER = introTall ? '/assets/img/intro-poster-vertical.webp?v=a90fe88a' : '/assets/img/intro-poster.webp?v=e1c10c13';
-  function startIntro() {
+  async function startIntro() {
     if (state.introStarted) return; state.introStarted = true;
     $('.rotate', el.intro)?.remove();
     const v = el.introVideo;
     alignIntro();
-    if (soundOn) audio();
-    startup.load();
+    if (soundOn) { const a = audio(); if (a && a.state !== 'running') await Promise.race([a.resume().catch(() => {}), new Promise(r => setTimeout(r, 250))]); if (state.introDone) return; }
+    startup.paint();
     // no arranca hasta que el navegador calcula que puede llegar al final SIN pararse (mientras, se ve tu frame de la funda)
     let started = false, waiting = false, asked = false;
     // el móvil no deja que el vídeo arranque solo (iPhone en ahorro de batería): se queda la funda en pantalla y empieza al tocar
@@ -2583,8 +2588,9 @@
       const b = document.createElement('button'); b.type = 'button'; b.className = 'intro-start'; b.textContent = t('powerOn'); el.intro.appendChild(b);
       el.intro.addEventListener('click', e => {
         if (state.introDone || e.target.closest('.intro-skip')) return;
-        waiting = false; b.hidden = true; if (soundOn) audio();
-        if (started) v.play().catch(blocked); else begin();
+        waiting = false; b.hidden = true;
+startup.paint();                          // dentro del toque: el navegador ya deja que el vídeo suene
+        if (started) v.play().catch(blocked); else begin(v.getAttribute('src') ? '' : INTRO_SRC);
       }, { once: true });
     };
     const blocked = e => {
@@ -2597,7 +2603,7 @@
       if (src) v.src = src;
       const go = () => {
         v.addEventListener('error', () => finishIntro(false), { once: true });
-        v.addEventListener('ended', () => setTimeout(() => finishIntro(true), 60), { once: true });
+        v.addEventListener('ended', () => finishIntro(true), { once: true });
         // red de seguridad: si aun así se quedara parado mucho rato, entra al portfolio
         let lastT = -1, still = 0;
         const guard = setInterval(() => {
@@ -2606,20 +2612,21 @@
           if (v.currentTime === lastT) { still++; if (still === 3) v.play().catch(() => {}); if (still >= (v.readyState < 3 ? 28 : 12)) { clearInterval(guard); finishIntro(false); } }
           else { still = 0; lastT = v.currentTime; }
         }, 500);
-        // campana de la DS justo cuando la consola se abre (si el navegador deja reproducir sonido)
-        const T = C.sound.chime.atVideoSecond;
-        const ring = () => {
-          if (state.introDone || startup.done) return;
-          const left = T - v.currentTime;
-          if (!v.paused && left < 0.25 && left > -0.6) startup.play(left - (actx?.outputLatency || actx?.baseLatency || 0), Math.max(0, -left));
-          if (left > -0.6) requestAnimationFrame(ring);
-        };
-        requestAnimationFrame(ring);
+        // el sonido dura más que la imagen: se entra al portfolio en cuanto acaba la imagen
+        const end = () => { if (state.introDone) return; if (v.currentTime >= INTRO_END) finishIntro(true); else requestAnimationFrame(end); };
+        v.addEventListener('timeupdate', () => { if (v.currentTime >= INTRO_END) finishIntro(true); });
+        requestAnimationFrame(end);
         alignIntro();
         v.play().catch(blocked);
       };
       go();
     };
+    // arranca sola aunque el navegador la obligue a ir muda (elección de Sofía, 27 dic 2026); si alguien toca antes de que se encienda la luz, recupera el sonido
+    if (soundOn && actx && actx.state !== 'running') {
+      v.muted = true;
+      const on = e => { if (!state.introDone && !e.target.closest?.('.intro-skip')) startup.paint(); };
+      ['touchend', 'click', 'keydown'].forEach(ev => addEventListener(ev, on, { once: true, capture: true }));
+    }
     v.preload = 'auto';
     if (!v.getAttribute('src')) v.src = INTRO_SRC;
     // listo cuando puede llegar al final sin pararse (o ya está todo descargado)
@@ -2668,7 +2675,7 @@
     render();                                   // el menú se carga detrás del vídeo: al terminar no hay esperas ni saltos
     el.intro.insertAdjacentHTML('beforeend', `<button type="button" class="intro-skip">${esc(t('skipIntro'))}</button>`);
     $('.intro-skip', el.intro).addEventListener('click', () => finishIntro(false));
-    el.introVideo.poster = INTRO_POSTER;   // tu frame del PSD mientras carga
+    el.intro.style.setProperty('--funda', `url('${INTRO_POSTER}')`); el.introVideo.poster = INTRO_POSTER;   // tu frame del PSD mientras carga
     rotateGate(() => startIntro());             // la intro arranca sola (en vertical, primero invita a girar)
   }
 
