@@ -1243,6 +1243,9 @@
     const o = V.opener; V.opener = null;
     if (o && document.contains(o)) o.focus({ preventScroll: true });
   }
+  // el marco de foco, solo para quien navega con el tabulador
+  addEventListener('keydown', e => { if (e.key === 'Tab') document.documentElement.classList.add('con-tab'); }, true);
+  addEventListener('pointerdown', () => document.documentElement.classList.remove('con-tab'), true);
   function viewerBack() { if (V.mode === 'single' && V.fromGrid) showGrid(); else closeViewer(); }
   el.viewer.addEventListener('cancel', e => { e.preventDefault(); if (V.mode === 'single' && V.fromGrid) showGrid(); else closeViewer(); });
 
@@ -1902,7 +1905,6 @@
     if (R.px == null) R.px = (g.fL + g.fR) / 2;
     R.px = Math.max(g.fL + g.inset + g.padW / 2, Math.min(g.fR - g.inset - g.padW / 2, R.px)); R.target = R.px;
     R.building = false; R.last = 0;
-    if (R.topOnly) { draw(); document.documentElement.classList.add('rompe-copia'); }   // el cartucho y las flechas reales se esconden justo cuando ya está pintada su copia
     if (was && R.ball && R.phase === 'play') {                         // si la ventana cambia a media partida, la pelota sigue donde iba
       const o = was.g, k = g.speed0 / o.speed0;
       R.ball.x = g.fL + (was.x - o.fL) / (o.fR - o.fL) * (g.fR - g.fL); R.ball.y = g.fT + (was.y - o.fT) / (o.fB - o.fT) * (g.fB - g.fT); R.ball.vx *= k; R.ball.vy *= k; R.speed *= k;
@@ -1929,6 +1931,8 @@
     }
     // un cuadro con apenas unos píxeles de esquina junto a otro lleno no cuenta como pieza aparte
     const real = n => many[n] >= S * S * 0.05, tr = R.trace = new Uint8Array(g.cols * g.rows), near = (n, f) => { for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) if ((u || v) && f(n + v * g.cols + u)) return true; return false; };
+    const full = n => many[n] >= S * S * 0.4, side = n => [n - 1, n + 1, n - g.cols, n + g.cols].filter(full);
+    R.thin = []; for (let n = 0; n < tr.length; n++) if (many[n] && !full(n) && side(n).length) R.thin.push([n, side(n)]);   // tiras finas del borde y las piezas que las sostienen
     for (let n = 0; n < tr.length; n++) tr[n] = real(n) || (many[n] >= 4 && !near(n, real)) ? 1 : some[n] || near(n, real) ? 2 : 0;
   }
   const snapA = (x, y) => { const R = rompe, d = R.geo.dpr, i = (Math.round(y * d) * R.snap.width + Math.round(x * d)) * 4; return R.snapD[i + 3] || 0; };
@@ -1943,7 +1947,7 @@
   function eraseCell(i, j, quiet) {
     const R = rompe, g = R.geo; if (!cellAt(i, j)) return false;
     if (R.sol[j * g.cols + i] === 1) R.leftVis--; R.sol[j * g.cols + i] = 0; R.left--;
-    if (R.bg) { const d = g.dpr; R.dx.drawImage(R.bg, i * g.c * d, j * g.c * d, g.c * d, g.c * d, i * g.c, j * g.c, g.c, g.c); }   // debajo queda el fondo de la pantalla
+    if (R.bg) { const d = g.dpr, l = Math.round(i * g.c * d), u = Math.round(j * g.c * d), w = Math.round((i + 1) * g.c * d) - l, h = Math.round((j + 1) * g.c * d) - u; R.dx.save(); R.dx.setTransform(1, 0, 0, 1, 0, 0); R.dx.drawImage(R.bg, l, u, w, h, l, u, w, h); R.dx.restore(); }   // debajo queda el fondo de la pantalla
     else { R.dx.fillStyle = '#fff'; R.dx.fillRect(i * g.c - 0.5, j * g.c - 0.5, g.c + 1, g.c + 1); }
     R.cells.push([i, j]);
     const ds = R.dsR; R.erased.push({ u: ((i + 0.5) * g.c - ds.left) / ds.width, v: ((j + 0.5) * g.c - ds.top) / ds.height });
@@ -1955,15 +1959,18 @@
   function hitPixel(x, y) {
     const R = rompe, g = R.geo, c = g.c, r = R.hitR * (0.85 + Math.random() * 0.3), ci = x / c, cj = y / c;
     let n = 0;
-    for (let j = Math.floor(cj - r); j <= cj + r; j++) for (let i = Math.floor(ci - r); i <= ci + r; i++) {
-      const d = Math.hypot(i + 0.5 - ci, j + 0.5 - cj) / r; if (d > 1) continue;
-      if (d > 0.72 && (BAYER4[(j & 3) * 4 + (i & 3)] + 0.5) / 16 < (d - 0.72) / 0.28) continue;   // borde tramado
-      if (!cellAt(i, j)) continue;
+    const drop = (i, j) => {
       // como en el vídeo de referencia: cada píxel, del tamaño exacto de la rejilla, se suelta y cae entero, sin desvanecerse
       const col = R.topOnly ? pieceC(i, j) : snapC(i * c + c / 2, j * c + c / 2);
       if (col && R.parts.length < 6000) R.parts.push({ i, j, x: i * c, y: j * c, s: c, c: col, vx: (i * c + c / 2 - x) * 1.6 + (Math.random() * 2 - 1) * 45, vy: -110 - Math.random() * 120, g: 1250, a: 0, va: (Math.random() * 2 - 1) * 7, life: R.topOnly ? 1.1 : 9, life0: R.topOnly ? 1.1 : 0 });
       eraseCell(i, j); n++;
+    };
+    for (let j = Math.floor(cj - r); j <= cj + r; j++) for (let i = Math.floor(ci - r); i <= ci + r; i++) {
+      const d = Math.hypot(i + 0.5 - ci, j + 0.5 - cj) / r; if (d > 1) continue;
+      if (d > 0.72 && (BAYER4[(j & 3) * 4 + (i & 3)] + 0.5) / 16 < (d - 0.72) / 0.28) continue;   // borde tramado
+      if (cellAt(i, j)) drop(i, j);
     }
+    if (R.topOnly) for (const [q, by] of R.thin) if (R.sol[q] && !by.some(k => R.sol[k] === 1)) drop(q % g.cols, Math.floor(q / g.cols));   // sin tiras sueltas en el borde
     // los restos casi invisibles que se quedan sin nada al lado se van solos
     if (R.topOnly) for (let j = 0; j < g.rows; j++) for (let i = 0; i < g.cols; i++) if (R.sol[j * g.cols + i] === 2) {
       let keep = false; for (let v = -1; v <= 1 && !keep; v++) for (let u = -1; u <= 1; u++) if (solidAt(i + u, j + v)) { keep = true; break; }
@@ -2210,7 +2217,7 @@
       q.done = true; const l = Math.round(q.i * g.c * d), u = Math.round(q.j * g.c * d);
       R.dx.save(); R.dx.setTransform(1, 0, 0, 1, 0, 0); R.dx.clearRect(l, u, Math.round((q.i + 1) * g.c * d) - l, Math.round((q.j + 1) * g.c * d) - u); R.dx.restore();
     }
-    if (R.topOnly && R.ink) x.drawImage(R.ink, ...z, ...z);     // la misma copia con la que se calculan los choques: lo que se ve es lo que se toca
+    // el cartucho y las flechas que se ven son SIEMPRE los de la web, sin copia: el lienzo solo tapa con fondo lo ya roto (la copia sirve para calcular choques y para los trozos que vuelan)
     x.drawImage(R.dmg, ...z, ...z);
     if (g.scr) { x.save(); x.beginPath(); g.scr.forEach(s => x.rect(s.left * d, s.top * d, s.width * d, s.height * d)); x.clip(); }
     x.setTransform(d, 0, 0, d, 0, 0);
@@ -2231,7 +2238,8 @@
     x.globalAlpha = 1;
     for (const p of R.parts) {
       x.globalAlpha = p.life0 ? Math.min(1, Math.max(0, p.life / (p.life0 * 0.55))) : 1; x.fillStyle = p.c;   // opaco al principio, se desvanece al final
-      if (p.a) { x.save(); x.translate(p.x + p.s / 2, p.y + p.s / 2); x.rotate(p.a); x.fillRect(-p.s / 2, -p.s / 2, p.s, p.s); x.restore(); }
+      if (R.ink && p.i != null) { x.save(); x.translate(p.x + p.s / 2, p.y + p.s / 2); x.rotate(p.a || 0); x.drawImage(R.ink, p.i * g.c * d, p.j * g.c * d, g.c * d, g.c * d, -p.s / 2, -p.s / 2, p.s, p.s); x.restore(); }   // cada trozo, con su imagen
+      else if (p.a) { x.save(); x.translate(p.x + p.s / 2, p.y + p.s / 2); x.rotate(p.a); x.fillRect(-p.s / 2, -p.s / 2, p.s, p.s); x.restore(); }
       else x.fillRect(Math.round(p.x), Math.round(p.y), p.s, p.s);
     }
     x.globalAlpha = 1;
@@ -2286,7 +2294,7 @@
     removeEventListener('keydown', R.onKey, true); removeEventListener('keyup', R.onKey, true);
     removeEventListener('resize', R.onResize); document.removeEventListener('visibilitychange', R.onVis);
     R.cv.remove(); R.hud.remove();
-    document.documentElement.classList.remove('rompe-on', 'rompe-min', 'rompe-copia');
+    document.documentElement.classList.remove('rompe-on', 'rompe-min');
     stylus.hide(false);
     sfx('back');
   }

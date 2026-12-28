@@ -804,18 +804,29 @@ html.rompe-min .nav-arrow img { animation: none !important; opacity: 1 !importan
 .lang { gap: 6px; }
 .aw-medal { margin-right: 6px; }
 
-/* el estuche se centra solo, a la misma altura que la DS; cliente, idea y año van encima sin empujarlo */
-@media (min-height: 501px) {
-  .library { position: relative; gap: 0; }
-  .lib-label { position: absolute; left: 0; right: 0; bottom: 100%; margin: 0 0 20px; }
+/* el estuche va en el centro exacto de la ventana, en cualquier pantalla (petición de Sofía, 28 dic 2026); cliente, idea y año van encima sin empujarlo */
+body .stage:has(> .library:not([hidden]):not(.leaving)) { padding: 0; place-items: center; }
+.library { position: relative; top: 0; margin-top: 0; gap: 0; }
+.lib-label { position: absolute; left: 0; right: 0; bottom: 100%; margin: 0 0 20px; }
+@media (orientation: landscape) { .lib-label { margin-bottom: 8px; } }
+@media (orientation: landscape) and (max-height: 500px), (max-width: 500px) and (max-height: 700px) { .lib-label { margin-bottom: 4px; } }
+
+/* boards e imágenes ampliados: en el centro exacto de la ventana, con el mismo aire arriba y abajo; los botones de zoom, abajo a la derecha */
+.viewer[data-mode="single"] { --v-air: calc(max(var(--bar), 44px) + max(var(--safe-t), var(--safe-b)) + 8px); }
+.viewer[data-mode="single"] .viewer-body { top: 0; bottom: 0; }
+.viewer[data-mode="single"] .zoom-stage { inset: var(--v-air) 2vw; }
+.viewer[data-mode="single"] .viewer-bar { top: auto; bottom: var(--safe-b); background: none; pointer-events: none; }
+.viewer[data-mode="single"] .viewer-tools { pointer-events: auto; }
+.viewer[data-mode="video"] .viewer-body { bottom: calc(var(--bar) + var(--safe-t)); padding: 0 3vw; }
+
+@media (max-width: 760px) { .viewer[data-mode="single"] .zoom-hint { bottom: calc(56px + var(--safe-b)); } }
+/* ordenador y tableta: la consola (sin contar su sombra) también en el centro, a la misma altura que el estuche. El vídeo de inicio la sigue solo */
+@media (min-width: 761px) and (min-height: 501px) {
+  .ds:not(.crop) { --ds-w: min(94vw, calc((100dvh - var(--bar) - 44px) * 1014 / 990), 1100px); top: calc(var(--ds-w) * .0278 - 5px); }
 }
-@media (orientation: portrait) and (min-width: 761px) and (max-width: 1024px) { .library { top: -7px; } }
-/* ordenador y tableta apaisada: título y estuche se centran juntos entre el menú y el borde de abajo */
-@media (orientation: landscape) and (min-height: 501px) {
-  body .stage:has(> .library:not([hidden]):not(.leaving)) { padding-bottom: 0; }
-  .library { margin-top: 30px; } .lib-label { margin-bottom: 6px; }
-}
-@media (max-width: 500px) { .library { margin-top: 26px; } .lib-label { margin-bottom: 14px; } }
+
+/* al volver de una pieza no queda un recuadro alrededor: el marco de foco solo sale si se navega con el tabulador */
+html:not(.con-tab) .media-box :focus-visible { outline: none; }
 
 /* Información usuario: el texto ocupa toda la pantalla con el mismo aire arriba y abajo (fitAbout en app.js) */
 .scr-profile .about p { margin-bottom: var(--p-gap, 10px); word-spacing: .25em; }
@@ -823,4 +834,3 @@ html.rompe-min .nav-arrow img { animation: none !important; opacity: 1 !importan
 .intro-start[hidden] { display: none; }
 /* iPhone en ahorro de batería: sin el botón de play de Safari encima de la funda */
 #intro-video::-webkit-media-controls-start-playback-button { display: none !important; -webkit-appearance: none; }
-html.rompe-copia .screen--top .carousel { opacity: 0 !important; }   /* minijuego: se ve la copia del lienzo, idéntica a lo que choca */
