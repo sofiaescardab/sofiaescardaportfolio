@@ -1062,6 +1062,9 @@
       } else if (m.type === 'images') {
         media = `<button class="poster-btn" type="button" data-zoom aria-label="${t('expandImage')}">${ZOOM_ICO}<img src="${m.images[0].src}" alt="${esc(tx(m.images[0].alt))}" decoding="sync"></button>`;
       }
+      if (m.type === 'loop') {
+        media = `<button class="poster-btn loop-btn" type="button" data-zoom aria-label="${t('expandVideo')}">${ZOOM_ICO}${loopHTML(m, 'loop-top')}</button>`;
+      }
       if (m.type === 'gallery') {
         // dirección de arte: el conjunto va en la misma caja que los boards y los vídeos (mismos aires)
         media = `<button class="poster-btn conjunto" type="button" data-zoom aria-label="${t('viewGallery')}">${ZOOM_ICO}<img src="${m.cover}" alt="${esc(title(p))}" decoding="sync" fetchpriority="high"></button>`;
@@ -1072,6 +1075,7 @@
         const arrow = (d, f, k) => `<button type="button" class="pz-arrow ${f}" data-pz="${d}" aria-label="${t(k)}${n > 1 ? '' : ': ' + esc(title(d < 0 ? prev : next))}"><img src="${d < 0 ? '/assets/img/flecha1-izq.svg?v=638af5b4' : '/assets/img/flecha1-der.svg?v=7bb1fca8'}" alt="" draggable="false"></button>`;
         screen(el.top, `<div class="media-box">${media}</div>${arrow(-1, 'izq', 'prev')}${arrow(1, 'der', 'next')}${n > 1 ? `<p class="pz-pos" aria-live="polite">${piecePos(state.vid || 0, n)}</p>` : ''}`, 'scr-media ui');
         bindTop(p, prev, next);
+        if (m.type === 'loop') playLoop();
       }
     }
 
@@ -1153,6 +1157,18 @@
     }));
     $$('.media-box [data-zoom]', el.top).forEach(b => b.addEventListener('click', () => openMedia(p, b)));
   }
+  /* Board con vídeo en bucle (Jungle): arranca solo y sin sonido. Los rótulos van encima en una imagen a 4K, para que se lean nítidos
+     también al ampliar. Si el móvil no lo deja arrancar (ahorro de batería), queda el primer fotograma y empieza al primer toque. */
+  const loopHTML = (m, cls) => `<span class="loop"><video class="${cls}" muted loop playsinline disablepictureinpicture preload="auto" tabindex="-1" aria-hidden="true" poster="${m.poster}" src="${isMobile() ? m.srcMobile : m.src}"></video><img src="${m.plate}" alt="${esc(tx(m.alt))}" decoding="sync" draggable="false"></span>`;
+  function playLoop() {
+    const big = $('video.loop-big', el.vBody), v = $('video.loop-top', el.top);
+    if (document.hidden) return;
+    if (big) { big.muted = true; if (big.paused) big.play().catch(() => {}); return; }
+    if (!v || state.gameOpen || reduced() || state.route.name !== 'idea') return;
+    v.muted = true; if (v.paused) v.play().catch(() => {});
+  }
+  document.addEventListener('visibilitychange', playLoop);
+  addEventListener('pointerup', playLoop, { passive: true });
   // cada pieza puede llevar su versión oficial en otro idioma (content.json → "en": { "embed": … })
   function curMedia(p) { const m = p.media, it = m.type === 'videos' ? m.items[Math.min(state.vid || 0, m.items.length - 1)] : m; return it[lang] && typeof it[lang] === 'object' ? { ...it, ...it[lang] } : it; }
   const mediaByLang = p => (p.media.items || [p.media]).some(it => it.en && typeof it.en === 'object');
@@ -1232,6 +1248,8 @@
   }
   function closeViewer(silent) {
     if (!el.viewer.open) return;
+    const big = $('video.loop-big', el.vBody), small = $('video.loop-top', el.top);
+    if (big) { if (small && big.readyState > 0) small.currentTime = big.currentTime; big.pause(); }
     if (V.video && V.placeholder) {           // el vídeo vuelve a su pantalla y sigue donde iba
       V.placeholder.replaceWith(V.video); V.video.classList.remove('in-viewer');
     }
@@ -1239,6 +1257,7 @@
     menuIn(null); el.viewer.close();
     el.vBody.innerHTML = ''; el.vTools.innerHTML = ''; el.vCount.textContent = '';
     stylus.attach(document.body);
+    playLoop();
     if (!silent) sfx('back');
     const o = V.opener; V.opener = null;
     if (o && document.contains(o)) o.focus({ preventScroll: true });
@@ -1253,6 +1272,7 @@
     const m = p.media;
     if (m.type === 'video' || m.type === 'videos') return expandVideo(p, opener);
     if (m.type === 'board') return openSingle([{ src: m.src, w: m.w, h: m.h, alt: `Board — ${title(p)}` }], 0, opener);
+    if (m.type === 'loop') return openSingle([{ loop: m, w: m.w, h: m.h }], 0, opener);
     if (m.type === 'images') return openSingle(m.images.map(im => ({ ...im, alt: tx(im.alt) })), 0, opener);
     if (m.type === 'gallery') return openGallery(opener);
   }
@@ -1281,7 +1301,7 @@
   function openSingle(items, index, opener, fromGrid) {
     openViewerShell('single', opener);
     V.items = items; V.index = index; V.fromGrid = !!fromGrid;
-    el.vBody.innerHTML = `<div class="zoom-stage" id="zstage"><img class="zoom-img" id="zimg" alt="" draggable="false"></div>
+    el.vBody.innerHTML = `<div class="zoom-stage" id="zstage">${items[index].loop ? `<div class="zoom-img" id="zimg">${loopHTML(items[index].loop, 'loop-big')}</div>` : '<img class="zoom-img" id="zimg" alt="" draggable="false">'}</div>
       ${items.length > 1 ? `<button type="button" class="v-arrow v-prev" aria-label="${t('prev')}">&lt;&lt;</button><button type="button" class="v-arrow v-next" aria-label="${t('next')}">&gt;&gt;</button>` : ''}
       <p class="zoom-hint">${t('zoomHint')}</p>`;
     el.vTools.innerHTML = `<button type="button" data-vt="out" aria-label="−">−</button><button type="button" data-vt="fit">${t('fit')}</button><button type="button" data-vt="in" aria-label="+">+</button>`;
@@ -1299,6 +1319,11 @@
     const it = V.items[V.index], img = $('#zimg'); if (!img) return;
     el.vCount.textContent = V.items.length > 1 ? `${V.index + 1} / ${V.items.length}` : '';
     $('.media-msg', el.vBody)?.remove();
+    if (it.loop) {                                   // el vídeo ampliado sigue donde iba el de la pantalla
+      const v = $('video', img), s = $('video.loop-top', el.top);
+      if (s && s.currentTime) v.currentTime = s.currentTime;
+      fitImage(); playLoop(); return;
+    }
     img.alt = it.alt || '';
     img.classList.add('loading');
     const done = () => {
@@ -1312,9 +1337,10 @@
     if (img.complete && img.naturalWidth) done();
   }
   function fitImage() {
-    const img = $('#zimg'), st = $('#zstage'); if (!img || !st || !img.naturalWidth) return;
+    const img = $('#zimg'), st = $('#zstage'); if (!img || !st) return;
+    const it = V.items[V.index], nw = it.loop ? it.w : img.naturalWidth, nh = it.loop ? it.h : img.naturalHeight; if (!nw) return;
     const r = st.getBoundingClientRect();
-    V.nat = { w: img.naturalWidth, h: img.naturalHeight };
+    V.nat = { w: nw, h: nh };
     V.fit = Math.min(r.width / V.nat.w, r.height / V.nat.h, 1);
     V.max = Math.max(V.fit, 1);                      // como máximo, el tamaño real de la imagen (no se inventa resolución)
     V.scale = V.fit; V.x = 0; V.y = 0; applyZoom();
@@ -1539,7 +1565,7 @@
   function closeGame() {
     if (el.game.hidden) return;
     el.game.hidden = true; document.body.classList.remove('game-open');
-    $('iframe', el.game)?.remove(); state.gameOpen = false; stylus.frame(null); stylus.hide(false);
+    $('iframe', el.game)?.remove(); state.gameOpen = false; stylus.frame(null); stylus.hide(false); playLoop();
   }
   $('#game-fs').addEventListener('click', () => { const f = $('iframe', el.game); (f?.requestFullscreen || f?.webkitRequestFullscreen)?.call(f); });
   function viewNotFound() {
