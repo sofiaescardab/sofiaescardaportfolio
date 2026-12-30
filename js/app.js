@@ -61,7 +61,7 @@
       skipAnim: 'Pulsa para saltar', notFound: 'Este cartucho no existe', goHome: 'Volver al inicio',
       gameSoon: 'Próximamente', playGame: 'Jugar', backToPortfolio: '<< Volver al portfolio', fullscreen: 'Pantalla completa',
       game: 'Videojuego', gallery: 'Galería', zoomHint: 'Doble clic o pellizca para ampliar', fit: 'Ajustar',
-      prev: 'Anterior', next: 'Siguiente', awards: 'Premios', skip: 'Saltar al contenido', open: 'Abrir', about: 'Sobre mí', skipIntro: 'Saltar intro', powerOn: 'Pulsa para encender'
+      prev: 'Anterior', next: 'Siguiente', awards: 'Premios', skip: 'Saltar al contenido', open: 'Abrir', about: 'Sobre mí', career: 'Trayectoria y premios', skipIntro: 'Saltar intro', powerOn: 'Pulsa para encender'
     },
     en: {
       ideas: 'Ideas', chat: 'Chat', user: 'Profile', gb: 'Game Boy version', ds: 'DS version', mini: 'Minigame',
@@ -76,7 +76,7 @@
       skipAnim: 'Click or tap to skip', notFound: 'This cartridge doesn’t exist', goHome: 'Back to home',
       gameSoon: 'Coming soon', playGame: 'Play', backToPortfolio: '<< Back to portfolio', fullscreen: 'Full screen',
       game: 'Video game', gallery: 'Gallery', zoomHint: 'Double-click or pinch to zoom', fit: 'Fit',
-      prev: 'Previous', next: 'Next', awards: 'Awards', skip: 'Skip to content', open: 'Open', about: 'About me', skipIntro: 'Skip intro', powerOn: 'Press to switch on'
+      prev: 'Previous', next: 'Next', awards: 'Awards', skip: 'Skip to content', open: 'Open', about: 'About me', career: 'Career and awards', skipIntro: 'Skip intro', powerOn: 'Press to switch on'
     }
   };
   const t = k => UI[lang][k] ?? UI.es[k] ?? k;
@@ -341,6 +341,7 @@
     if (/^\/ideas\/?$/.test(path)) return { name: 'ideas' };
     if ((m = path.match(/^\/idea\/([^/]+)\/?$/))) return P.some(p => p.id === m[1]) ? { name: 'idea', id: m[1] } : { name: 'notfound' };
     if (/^\/usuario\/?$/.test(path)) return { name: 'user' };
+    if (/^\/trayectoria\/?$/.test(path)) return { name: 'career' };
     if (/^\/chat\/?$/.test(path)) return { name: 'chat' };
     if (/^\/jugar\/?$/.test(path) && GAME) return { name: 'game', id: GAME.id };
     return { name: 'notfound' };
@@ -425,13 +426,14 @@
     if (r.name !== 'game') closeGame();
     if (r.name !== 'ideas') playCarts();         // fuera del estuche, sus vídeos se paran
     voz.stop();                                  // al salir de «Sobre mí» o cambiar de idioma, la voz se corta
-    if (r.name !== 'idea' && r.name !== 'user') mFicha(null);
+    if (r.name !== 'idea' && r.name !== 'user' && r.name !== 'career') mFicha(null);
     // móvil: cada sección nueva empieza arriba (no hereda el scroll de la ficha anterior)
     if (prev && (prev.name !== r.name || prev.id !== r.id) && document.body.classList.contains('v-mode') && !finePointer()) scrollTo(0, 0);
     switch (r.name) {
       case 'ideas': viewIdeas(prev, from); break;
       case 'idea': viewProject(r.id); break;
       case 'user': viewUser(); break;
+      case 'career': viewCareer(); break;
       case 'chat': viewChat(); break;
       case 'game': viewGame(); break;
       case 'notfound': viewNotFound(); break;
@@ -441,9 +443,9 @@
     if (!slide || back) paintStickers();               // mientras la DS sale, conserva sus pegatinas
     setTitle();
     // Back vive en el menú de arriba: en Inicio no hay adónde volver y se oculta sin mover nada
-    el.back.classList.toggle('off', r.name === 'home'); el.back.setAttribute('href', r.name === 'idea' || r.name === 'game' ? '/ideas/' : '/');
+    el.back.classList.toggle('off', r.name === 'home'); el.back.setAttribute('href', r.name === 'career' ? '/usuario/' : r.name === 'idea' || r.name === 'game' ? '/ideas/' : '/');
     // marca en la barra superior la sección en la que estás
-    $$('[data-tb]').forEach(n => n.toggleAttribute('aria-current', n.dataset.tb === r.name || (n.dataset.tb === 'ideas' && r.name === 'idea')));
+    $$('[data-tb]').forEach(n => n.toggleAttribute('aria-current', n.dataset.tb === r.name || (n.dataset.tb === 'ideas' && r.name === 'idea') || (n.dataset.tb === 'user' && r.name === 'career')));
   }
   function setTitle() {
     const r = state.route, n = S.name;
@@ -1435,6 +1437,15 @@
   /* ---------------------------------------------------------------
      12. Usuario (ficha de jugadora DS) y Chat (PictoChat)
      --------------------------------------------------------------- */
+  /* Trayectoria y premios (/trayectoria/): para quien busca el nombre de Sofía. El texto lo escribe tools/publicar.py con los datos de content.json */
+  function viewCareer() {
+    showDS();
+    screen(el.top, `<img class="fill cover" src="/assets/img/usuario-top.webp?v=160723f2" alt="${esc(S.name)}" draggable="false">`, 'img-scr user-top');
+    const b = screen(el.bottom, `<article class="info career" tabindex="0">${C.career[lang]}</article><button type="button" class="m-more" aria-label="${t('readMore')}">${t('readMore')} &darr;</button>`, 'scr-text ui');
+    watchScroll($('.info', b), b);
+    $('.m-more', b).addEventListener('click', () => { const f = $('#m-ficha'); if (f) f.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'start' }); });
+    mFicha(`<article class="mf-body career">${C.career[lang].replace('<h1>', '<h2 class="mf-title">').replace('</h1>', '</h2>')}</article>`);
+  }
   function viewUser() {
     showDS();
     const has = voz.available();
@@ -1443,8 +1454,8 @@
       <img class="fill cover" src="/assets/img/usuario-top.webp?v=160723f2" alt="${esc(S.name)}" draggable="false">
       ${has ? '<svg class="boca" viewBox="0 0 1536 1080" preserveAspectRatio="xMidYMid slice" aria-hidden="true" shape-rendering="crispEdges"><path/></svg>' : ''}
       ${has ? nav('', '', '<button type="button" class="voz"></button>') : ''}`, 'img-scr user-top');
-    screen(el.bottom, `<div class="about" tabindex="0">${tx(S.about).map(x => `<p>${esc(x)}</p>`).join('')}</div>`, 'scr-profile ui');
-    mFicha(`<article class="mf-body mf-about"><h2 class="mf-title">${esc(S.name)}</h2>${tx(S.about).map(x => `<p class="body">${esc(x)}</p>`).join('')}<p class="mf-mail"><a href="/chat/">${t('contact')} &gt;&gt;</a></p></article>`);
+    screen(el.bottom, `<div class="about" tabindex="0">${tx(S.about).map(x => `<p>${esc(x)}</p>`).join('')}<p><a href="/trayectoria/">${t('career')}</a></p></div>`, 'scr-profile ui');
+    mFicha(`<article class="mf-body mf-about"><h2 class="mf-title">${esc(S.name)}</h2>${tx(S.about).map(x => `<p class="body">${esc(x)}</p>`).join('')}<p class="mf-mail"><a href="/trayectoria/">${t('career')} &gt;&gt;</a></p><p class="mf-mail"><a href="/chat/">${t('contact')} &gt;&gt;</a></p></article>`);
     fitAbout(); document.fonts?.ready.then(fitAbout);
     if (has) voz.mount();
   }
