@@ -457,7 +457,13 @@
     if (r.name === 'idea') {
       const p = P.find(x => x.id === r.id);
       if (p && mediaByLang(p)) {                                        // el vídeo tiene versión en cada idioma: se cambia, y si estaba sonando sigue la otra
-        const box = $('.media-box', el.top), on = !!(box && $('video, iframe', box));
+        const box = $('.media-box', el.top), on = !!(box && $('video, iframe', box)), at = $('video.loop-top', el.top)?.currentTime || 0, big = $('video.loop-big', el.vBody);
+        if (p.media.type === 'loop') {                                  // el board en vídeo (Jungle) sigue por el mismo punto en el otro idioma, también ampliado
+          const now = big ? big.currentTime : at;
+          viewProject(r.id); const v = $('video.loop-top', el.top); if (v) v.currentTime = now;
+          if (big) { V.items = [{ ...V.items[0], loop: curMedia(p) }]; $('#zimg').innerHTML = loopHTML(curMedia(p), 'loop-big'); $('video.loop-big', el.vBody).currentTime = now; }
+          playLoop(); if (el.quick.open) buildQuick(); return;
+        }
         $$('video', el.top).forEach(v => { v.pause(); v.removeAttribute('src'); v.load(); });
         viewProject(r.id); if (on) startVideo(p, false, true);
       } else viewProject(r.id, { keepTop: true });                      // el vídeo sigue sonando
@@ -1063,7 +1069,7 @@
         media = `<button class="poster-btn" type="button" data-zoom aria-label="${t('expandImage')}">${ZOOM_ICO}<img src="${m.images[0].src}" alt="${esc(tx(m.images[0].alt))}" decoding="sync"></button>`;
       }
       if (m.type === 'loop') {
-        media = `<button class="poster-btn loop-btn" type="button" data-zoom aria-label="${t('expandVideo')}">${ZOOM_ICO}${loopHTML(m, 'loop-top')}</button>`;
+        media = `<button class="poster-btn loop-btn" type="button" data-zoom aria-label="${t('expandVideo')}">${ZOOM_ICO}${loopHTML(curMedia(p), 'loop-top')}</button>`;
       }
       if (m.type === 'gallery') {
         // dirección de arte: el conjunto va en la misma caja que los boards y los vídeos (mismos aires)
@@ -1272,7 +1278,7 @@
     const m = p.media;
     if (m.type === 'video' || m.type === 'videos') return expandVideo(p, opener);
     if (m.type === 'board') return openSingle([{ src: m.src, w: m.w, h: m.h, alt: `Board — ${title(p)}` }], 0, opener);
-    if (m.type === 'loop') return openSingle([{ loop: m, w: m.w, h: m.h }], 0, opener);
+    if (m.type === 'loop') return openSingle([{ loop: curMedia(p), w: m.w, h: m.h }], 0, opener);
     if (m.type === 'images') return openSingle(m.images.map(im => ({ ...im, alt: tx(im.alt) })), 0, opener);
     if (m.type === 'gallery') return openGallery(opener);
   }
