@@ -190,10 +190,6 @@ body.gated .intro-start { visibility: hidden; }
 .media-box > video { inset: auto; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(100cqw, 100cqh * 16 / 9); height: auto; aspect-ratio: 16 / 9; object-fit: contain; background: transparent; border: 0; }
 .media-box > iframe { inset: auto; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(100cqw, 100cqh * 16 / 9); height: auto; aspect-ratio: 16 / 9; }
 .poster-btn { display: block; position: relative; }
-/* icono minimal «ampliar» (arriba a la izquierda de la imagen) */
-/* icono «ampliar»: PNG discreto sin fondo, sobre la esquina de la imagen */
-.zoom-ico { position: absolute; left: 6px; top: 6px; z-index: 2; width: 18px; height: 18px; opacity: .9; pointer-events: none; }
-.poster-btn img.zoom-ico { width: 18px; height: 18px; object-fit: fill; }
 .media-box > .poster-btn.conjunto { inset: auto; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(100cqw, 100cqh * 944 / 675); height: auto; aspect-ratio: 944 / 675; }
 .poster-btn img { width: 100%; height: 100%; object-fit: contain; transition: filter .2s; }
 /* las piezas de campaña nunca cambian de color al pasar por encima */
@@ -786,9 +782,13 @@ html.rompe-min .nav-arrow img { animation: none !important; opacity: 1 !importan
 .pz-arrow:focus-visible { outline: none; }
 .pz-arrow:focus-visible img { outline: 1px dashed var(--navy); outline-offset: 3px; }
 .pz-pos { position: absolute; z-index: 2; left: 0; right: 0; bottom: 0; height: var(--sala); margin: 0; display: grid; place-items: center; font-size: 16px; line-height: 1; color: #6d7277; pointer-events: none; -webkit-font-smoothing: none; }
-/* «ampliar» solo se insinúa al pasar el ratón: nada encima de la obra */
-.poster-btn .zoom-ico { opacity: 0 !important; transition: opacity .15s; }
-@media (hover: hover) { .poster-btn:hover .zoom-ico { opacity: .9 !important; } }
+/* «ampliar»: siempre visible, en la esquina superior izquierda de la pantalla y con el mismo aire a los dos lados. Nunca sobre la pieza */
+.pz-zoom { --z: 14px; --aire: 8px; position: absolute; z-index: 3; left: 0; top: 0; width: 13cqw; height: 13cqw; }
+.pz-zoom svg { position: absolute; left: var(--aire); top: var(--aire); width: var(--z); height: var(--z); display: block; }
+@supports (width: round(1.5px, 1px)) { .pz-zoom { --z: max(7px, round(3.85cqw, 7px)); --aire: round(2.5cqw, 1px); } }
+.pz-zoom:active svg { opacity: .4; }
+.pz-zoom:focus-visible { outline: none; }
+.pz-zoom:focus-visible svg { outline: 1px dashed var(--navy); outline-offset: 3px; }
 
 /* Entre la consola y el estuche: los dos se deslizan juntos, sin provocar scroll */
 .stage.sliding { overflow: clip; }

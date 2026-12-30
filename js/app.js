@@ -1075,22 +1075,22 @@
         media = `<button class="poster-btn${cm.vertical ? ' vert' : ''}" type="button" data-play aria-label="${t('play')}: ${esc(title(p))}${m.type === 'videos' ? ' — ' + esc(tx(cm.label)) : ''}">
           <img src="${cm.poster}" alt="${esc(title(p))} — ${esc(p.client)}" decoding="sync" fetchpriority="high"></button>`;
       } else if (m.type === 'board') {
-        media = `<button class="poster-btn" type="button" data-zoom aria-label="${t('expandBoard')}">${ZOOM_ICO}<img src="${m.src}" alt="Board — ${esc(title(p))}" decoding="sync" fetchpriority="high"></button>`;
+        media = `<button class="poster-btn" type="button" data-zoom aria-label="${t('expandBoard')}"><img src="${m.src}" alt="Board — ${esc(title(p))}" decoding="sync" fetchpriority="high"></button>`;
       } else if (m.type === 'images') {
-        media = `<button class="poster-btn" type="button" data-zoom aria-label="${t('expandImage')}">${ZOOM_ICO}<img src="${m.images[0].src}" alt="${esc(tx(m.images[0].alt))}" decoding="sync"></button>`;
+        media = `<button class="poster-btn" type="button" data-zoom aria-label="${t('expandImage')}"><img src="${m.images[0].src}" alt="${esc(tx(m.images[0].alt))}" decoding="sync"></button>`;
       }
       if (m.type === 'loop') {
-        media = `<button class="poster-btn loop-btn" type="button" data-zoom aria-label="${t('expandVideo')}">${ZOOM_ICO}${loopHTML(curMedia(p), 'loop-top')}</button>`;
+        media = `<button class="poster-btn loop-btn" type="button" data-zoom aria-label="${t('expandVideo')}">${loopHTML(curMedia(p), 'loop-top')}</button>`;
       }
       if (m.type === 'gallery') {
         // dirección de arte: el conjunto va en la misma caja que los boards y los vídeos (mismos aires)
-        media = `<button class="poster-btn conjunto" type="button" data-zoom aria-label="${t('viewGallery')}">${ZOOM_ICO}<img src="${m.cover}" alt="${esc(title(p))}" decoding="sync" fetchpriority="high"></button>`;
+        media = `<button class="poster-btn conjunto" type="button" data-zoom aria-label="${t('viewGallery')}"><img src="${m.cover}" alt="${esc(title(p))}" decoding="sync" fetchpriority="high"></button>`;
       }
       {
         // como en una sala: la pieza centrada, con el mismo margen en todas las ideas; flechas a los lados para pasar de idea; posición solo si hay varias piezas
         const n = m.type === 'videos' ? m.items.length : 1;
         const arrow = (d, f, k) => `<button type="button" class="pz-arrow ${f}" data-pz="${d}" aria-label="${t(k)}${n > 1 ? '' : ': ' + esc(title(d < 0 ? prev : next))}"><img src="${d < 0 ? '/assets/img/flecha1-izq.svg?v=638af5b4' : '/assets/img/flecha1-der.svg?v=7bb1fca8'}" alt="" draggable="false"></button>`;
-        screen(el.top, `<div class="media-box">${media}</div>${arrow(-1, 'izq', 'prev')}${arrow(1, 'der', 'next')}${n > 1 ? `<p class="pz-pos" aria-live="polite">${piecePos(state.vid || 0, n)}</p>` : ''}`, 'scr-media ui');
+        screen(el.top, `<div class="media-box">${media}</div>${zoomBtn({ board: 'expandBoard', images: 'expandImage', gallery: 'viewGallery' }[m.type] || 'expandVideo')}${arrow(-1, 'izq', 'prev')}${arrow(1, 'der', 'next')}${n > 1 ? `<p class="pz-pos" aria-live="polite">${piecePos(state.vid || 0, n)}</p>` : ''}`, 'scr-media ui');
         bindTop(p, prev, next);
         if (m.type === 'loop') playLoop();
       }
@@ -1156,7 +1156,8 @@
     if (!f) { f = document.createElement('section'); f.id = 'm-ficha'; f.className = 'm-ficha'; el.ds.after(f); }
     f.innerHTML = html;
   }
-  const ZOOM_ICO = `<img class="zoom-ico" src="/assets/img/ampliar.png?v=80531a92" alt="" aria-hidden="true" width="18" height="18" draggable="false">`;
+  // «ampliar»: siempre en la esquina superior izquierda de la pantalla, en el margen blanco (nunca sobre la pieza), con el mismo píxel que las flechas
+  const zoomBtn = k => `<button type="button" class="pz-zoom" data-ampliar aria-label="${t(k)}"><svg viewBox="0 0 7 7" aria-hidden="true" shape-rendering="crispEdges"><path d="M0 0h2v1H1v1H0zM5 0h2v2H6V1H5zM0 5h1v1h1v1H0zM6 5h1v2H5V6h1z" fill="#111"/></svg></button>`;
   function linkify(text, link) {
     let s = esc(text);
     if (link) s = s.replace(esc(link.label), `<a href="${esc(link.url)}" target="_blank" rel="noopener">${esc(link.label)}</a>`);
@@ -1172,6 +1173,7 @@
       if (p.media.type === 'videos' && k >= 0 && k < p.media.items.length) pickVideo(p, k);
       else go(`/idea/${(d < 0 ? prev : next).id}/`, { sound: 'move' });
     }));
+    $('[data-ampliar]', el.top).addEventListener('click', e => openMedia(p, e.currentTarget));
     $$('.media-box [data-zoom]', el.top).forEach(b => b.addEventListener('click', () => openMedia(p, b)));
   }
   /* Board con vídeo en bucle (Jungle): arranca solo y sin sonido. Los rótulos van encima en una imagen a 4K, para que se lean nítidos
