@@ -43,7 +43,10 @@
   /* ---------------------------------------------------------------
      1. Idioma (ES / EN)
      --------------------------------------------------------------- */
-  let lang = localStorage.getItem('lang') === 'en' ? 'en' : 'es';
+  /* El inglés tiene su propia dirección (/en/…) para que los buscadores lo encuentren. Por dentro, la web trabaja siempre con la ruta sin «/en». */
+  const plain = p => p.replace(/^\/en(?=\/|$)/, '') || '/', here = () => plain(location.pathname);
+  let lang = location.pathname !== here() || localStorage.getItem('lang') === 'en' ? 'en' : 'es';
+  const withLang = p => (lang === 'en' ? '/en' : '') + plain(p);
   const UI = {
     es: {
       ideas: 'Ideas', chat: 'Chat', user: 'Usuario', gb: 'Versión Game Boy', ds: 'Versión DS', mini: 'Minijuego',
@@ -95,6 +98,7 @@
   $$('[data-lang]', el.lang).forEach(b => b.addEventListener('click', () => {
     if (b.dataset.lang === lang) return;
     lang = b.dataset.lang; localStorage.setItem('lang', lang);
+    history.replaceState(history.state, '', withLang(location.pathname) + location.search);
     paintChrome(); sfx('accept');
     rerenderTexts();
   }));
@@ -343,8 +347,9 @@
   }
   // BACK = volver a la página anterior donde estabas (si llegaste desde fuera, va a su sitio lógico)
   const depth = () => (history.state && history.state.d) || 0;
-  if (!history.state || typeof history.state.d !== 'number') history.replaceState({ d: 0 }, '', location.pathname + location.search);
-  function pushRoute(path) { history.pushState({ d: depth() + 1 }, '', path); }
+  if (!history.state || typeof history.state.d !== 'number') history.replaceState({ d: 0 }, '', withLang(location.pathname) + location.search);
+  else if (location.pathname !== withLang(location.pathname)) history.replaceState(history.state, '', withLang(location.pathname) + location.search);
+  function pushRoute(path) { history.pushState({ d: depth() + 1 }, '', withLang(path)); }
   let slide = null, slideOk = false;           // paso entre la DS y el estuche; slideOk: solo al pulsar en la web (no al cargar ni con el gesto de volver del navegador)
   function goBack(fallback) {
     if (state.busy) { cancelInsert(); }
@@ -353,8 +358,8 @@
   }
   function go(path, opts = {}) {
     const url = new URL(path, location.origin);
-    if (url.pathname === location.pathname && !opts.force) { if (state.route.name !== 'ideas') render(); return; }
-    if (opts.replace) history.replaceState({ d: depth() }, '', url.pathname); else pushRoute(url.pathname);
+    if (plain(url.pathname) === here() && !opts.force) { if (state.route.name !== 'ideas') render(); return; }
+    if (opts.replace) history.replaceState({ d: depth() }, '', withLang(url.pathname)); else pushRoute(url.pathname);
     if (!opts.silent) sfx(opts.sound || 'accept');
     slideOk = true;
     render();
@@ -364,7 +369,7 @@
     const h = location.hash.replace(/^#\/?/, '');
     const map = { '': '/', 'inicio': '/', 'ideas': '/ideas/', 'usuario': '/usuario/', 'chat': '/chat/' };
     const target = map[h] ?? (h.startsWith('idea/') ? `/${h.replace(/\/?$/, '/')}` : '/');
-    history.replaceState({ d: 0 }, '', target);
+    history.replaceState({ d: 0 }, '', withLang(target));
   }
   document.addEventListener('click', e => {
     const a = e.target.closest('a[href]');
@@ -381,6 +386,7 @@
   });
   addEventListener('popstate', () => {
     if (state.busy) cancelInsert();
+    if (location.pathname !== withLang(location.pathname)) history.replaceState(history.state, '', withLang(location.pathname) + location.search);
     render();
   });
 
@@ -405,7 +411,7 @@
   }
   function render() {
     state.rendered = true;
-    const r = parse(location.pathname);
+    const r = parse(here());
     const prev = state.route;
     const cut = !!slide; endSlide();            // si se interrumpe un deslizamiento, se pasa directamente
     // entre la consola y el estuche, en los dos sentidos: se deslizan los dos juntos
@@ -442,6 +448,8 @@
   function setTitle() {
     const r = state.route, n = S.name;
     const p = r.name === 'idea' && P.find(x => x.id === r.id);
+    const seo = C.seo && C.seo[here().replace(/\/?$/, '/')];                 // el mismo título que ven los buscadores
+    if (seo && r.name !== 'notfound') { document.title = seo[lang]; return; }
     document.title = p ? `${title(p)}${p.client ? ' — ' + p.client : ''} | ${n}` : ({
       home: `${n} — ${tx(S.role)} · Portfolio`, ideas: `Ideas — ${n}`, user: `${t('about')} — ${n}`,
       chat: `${t('contact')} — ${n}`, game: `${GAME ? GAME.title : ''} — ${n}`, notfound: `${t('notFound')} — ${n}`
@@ -704,6 +712,7 @@
     state.carousel = ((state.carousel % list.length) + list.length) % list.length;
     const c = list[state.carousel];
     const top = screen(el.top, `
+      <h1 class="sr-only">${esc(S.name)} — ${lang === 'en' ? 'Creative art director in Madrid' : 'Directora de arte creativa en Madrid'}</h1>
       <div class="carousel" id="carousel">
         <button type="button" class="nav-arrow" data-car="-1" aria-label="${t('prev')}"><img src="/assets/img/flecha-izq.svg?v=119c6107" alt=""></button>
         <a class="cart-link" href="${c.game ? '/jugar/' : `/idea/${c.id}/`}" aria-label="${esc(t('open'))}: ${esc(c.client ? c.client + ' — ' : '')}${esc(title(c))}">${cart3d(c)}</a>
@@ -892,7 +901,7 @@
     el.top.innerHTML = '';
   }
   async function viewIdeas(prev, from) {
-    el.ds.hidden = !from; el.library.hidden = false;
+    el.ds.hidden = !from; el.library.hidden = false; setTimeout(() => warmMedia(), 400);
     $$('video', el.top).forEach(v => v.pause());
     if (!from) stopTop();
     el.library.getAnimations().forEach(a => a.cancel());
@@ -938,7 +947,7 @@
     if (!insertRun || insertRun.skipping) return;
     const run = insertRun; run.skipping = true;
     cleanupInsert();
-    if (location.pathname !== run.target) pushRoute(run.target);
+    if (here() !== run.target) pushRoute(run.target);
     render(); window.scrollTo({ top: 0 }); powerOn();
   }
   function powerOn() {
@@ -1006,7 +1015,7 @@
       if (!alive()) return;
     }
     el.ds.classList.add('blank');
-    if (location.pathname !== target) pushRoute(target);
+    if (here() !== target) pushRoute(target);
     render(); window.scrollTo({ top: 0 });
     el.ds.classList.add('blank');
     PXM.paint();                                                          // pantallas en píxel entero antes de que se vea nada
@@ -1430,6 +1439,7 @@
     showDS();
     const has = voz.available();
     screen(el.top, `
+      <h1 class="sr-only">${esc(S.name)} — ${t('about')}</h1>
       <img class="fill cover" src="/assets/img/usuario-top.webp?v=160723f2" alt="${esc(S.name)}" draggable="false">
       ${has ? '<svg class="boca" viewBox="0 0 1536 1080" preserveAspectRatio="xMidYMid slice" aria-hidden="true" shape-rendering="crispEdges"><path/></svg>' : ''}
       ${has ? nav('', '', '<button type="button" class="voz"></button>') : ''}`, 'img-scr user-top');
@@ -1523,7 +1533,7 @@
   })();
   function viewChat() {
     showDS();
-    screen(el.top, `
+    screen(el.top, `<h1 class="sr-only">${t('contact')} — ${esc(S.name)}</h1>
       <canvas class="px-bg" aria-hidden="true"></canvas>
       <nav class="redes">${(S.links || []).slice(0, 2).map((k, i) => `<a class="red px-btn" data-cell="0,${i},4" data-raya data-label="${esc(k.label)}" href="${esc(k.url)}" target="_blank" rel="noopener" aria-label="${esc(k.label)}: ${esc(k.handle)} (${t('newTab')})"></a>`).join('')}</nav>`, 'img-scr px-menu ui');
     PXM.paint();
@@ -2588,7 +2598,7 @@
   addEventListener('resize', () => { if (el.intro && !el.intro.hidden) alignIntro(); });
   let introWatch = 0;
   function finishIntro(fromVideo) {
-    if (state.introDone) return; state.introDone = true;
+    if (state.introDone) return; state.introDone = true; setTimeout(warmMedia, 1200);
     sessionStorage.setItem('intro', '1');
     clearTimeout(introWatch);
     if (!state.rendered) render();
@@ -2618,6 +2628,7 @@
     $('.rotate', el.intro)?.remove();
     const v = el.introVideo;
     alignIntro();
+    if (!v.getAttribute('src')) { v.preload = 'auto'; v.src = INTRO_SRC; }     // se baja desde ya, no después de preparar el sonido
     if (soundOn) { const a = audio(); if (a && a.state !== 'running') await Promise.race([a.resume().catch(() => {}), new Promise(r => setTimeout(r, 250))]); if (state.introDone) return; }
     startup.paint();
     // no arranca hasta que el navegador calcula que puede llegar al final SIN pararse (mientras, se ve tu frame de la funda)
@@ -2674,7 +2685,7 @@ startup.paint();                          // dentro del toque: el navegador ya d
     const check = () => { if (ready()) begin(); };
     ['canplaythrough', 'progress', 'canplay', 'loadeddata'].forEach(ev => v.addEventListener(ev, check));
     // si ya se puede empezar pero el navegador no termina de confirmarlo, empieza igual a los 3 s (el vigilante cubre los parones)
-    v.addEventListener('canplay', () => setTimeout(() => begin(), 3000), { once: true });
+    if (v.readyState >= 3) setTimeout(() => begin(), 3000); else v.addEventListener('canplay', () => setTimeout(() => begin(), 3000), { once: true });
     v.addEventListener('error', () => finishIntro(false), { once: true });
     check();
     // iPhone: Safari no descarga el vídeo hasta que se le da al play. Se arranca en silencio y se para al momento
@@ -2704,12 +2715,22 @@ startup.paint();                          // dentro del toque: el navegador ya d
   // si vuelves a ponerlo en vertical sin haber elegido «seguir en vertical», te lo vuelve a proponer
   portraitPhone.addEventListener('change', () => { if (portraitPhone.matches && state.introDone && !gate) rotateGate(); });
 
+  // la imagen con la que se abre cada idea se va bajando antes de entrar, de una en una: al meter un cartucho ya está
+  let warmed = false;
+  async function warmMedia() {
+    if (warmed || navigator.connection?.saveData) return; warmed = true;
+    for (const p of P.filter(x => !x.hidden)) {
+      const m = p.media, it = m.items ? m.items[m.start || 0] : curMedia(p);
+      for (const src of [it.poster || m.cover || (m.images && m.images[0].src) || it.src, it.plate].filter(Boolean)) await loadImg(src);
+    }
+  }
   function setupIntro() {
-    const deep = location.pathname !== '/';
+    const deep = here() !== '/';
     // sale siempre que se abre o se recarga la web; solo se salta al volver atrás desde otra página
     const back = performance.getEntriesByType?.('navigation')[0]?.type === 'back_forward';
     if ((back && sessionStorage.getItem('intro')) || deep || navigator.connection?.saveData) {
-      el.intro.remove(); el.intro = null; state.introDone = true; render(); rotateGate(); return;
+      el.introVideo.removeAttribute('src'); el.introVideo.load();
+      el.intro.remove(); el.intro = null; state.introDone = true; setTimeout(warmMedia, 2500); render(); rotateGate(); return;
     }
     el.intro.hidden = false; document.body.classList.add('in-intro');
     render();                                   // el menú se carga detrás del vídeo: al terminar no hay esperas ni saltos
