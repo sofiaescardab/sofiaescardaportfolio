@@ -1157,7 +1157,7 @@
     f.innerHTML = html;
   }
   // «ampliar»: siempre en la esquina superior izquierda de la pantalla, en el margen blanco (nunca sobre la pieza), con el mismo píxel que las flechas
-  const zoomBtn = k => `<button type="button" class="pz-zoom" data-ampliar aria-label="${t(k)}"><svg viewBox="0 0 7 7" aria-hidden="true" shape-rendering="crispEdges"><path d="M0 0h2v1H1v1H0zM5 0h2v2H6V1H5zM0 5h1v1h1v1H0zM6 5h1v2H5V6h1z" fill="#111"/></svg></button>`;
+  const zoomBtn = k => `<button type="button" class="pz-zoom" data-ampliar aria-label="${t(k)}"><svg viewBox="0 0 7 7" aria-hidden="true" shape-rendering="crispEdges"><path d="M0 0h2v1H1v1H0zM5 0h2v2H6V1H5zM0 5h1v1h1v1H0zM6 5h1v2H5V6h1z" fill="#cfcfcf"/></svg></button>`;
   function linkify(text, link) {
     let s = esc(text);
     if (link) s = s.replace(esc(link.label), `<a href="${esc(link.url)}" target="_blank" rel="noopener">${esc(link.label)}</a>`);
