@@ -61,7 +61,7 @@
       skipAnim: 'Pulsa para saltar', notFound: 'Este cartucho no existe', goHome: 'Volver al inicio',
       gameSoon: 'Próximamente', playGame: 'Jugar', backToPortfolio: '<< Volver al portfolio', fullscreen: 'Pantalla completa',
       game: 'Videojuego', gallery: 'Galería', zoomHint: 'Doble clic o pellizca para ampliar', fit: 'Ajustar',
-      prev: 'Anterior', next: 'Siguiente', awards: 'Premios', skip: 'Saltar al contenido', open: 'Abrir', about: 'Sobre mí', career: 'Trayectoria y premios', skipIntro: 'Saltar intro', powerOn: 'Pulsa para encender'
+      prev: 'Anterior', next: 'Siguiente', awards: 'Premios', skip: 'Saltar al contenido', open: 'Abrir', about: 'Sobre mí', career: 'Premios', skipIntro: 'Saltar intro', powerOn: 'Pulsa para encender'
     },
     en: {
       ideas: 'Ideas', chat: 'Chat', user: 'Profile', gb: 'Game Boy version', ds: 'DS version', mini: 'Minigame',
@@ -76,7 +76,7 @@
       skipAnim: 'Click or tap to skip', notFound: 'This cartridge doesn’t exist', goHome: 'Back to home',
       gameSoon: 'Coming soon', playGame: 'Play', backToPortfolio: '<< Back to portfolio', fullscreen: 'Full screen',
       game: 'Video game', gallery: 'Gallery', zoomHint: 'Double-click or pinch to zoom', fit: 'Fit',
-      prev: 'Previous', next: 'Next', awards: 'Awards', skip: 'Skip to content', open: 'Open', about: 'About me', career: 'Career and awards', skipIntro: 'Skip intro', powerOn: 'Press to switch on'
+      prev: 'Previous', next: 'Next', awards: 'Awards', skip: 'Skip to content', open: 'Open', about: 'About me', career: 'Awards', skipIntro: 'Skip intro', powerOn: 'Press to switch on'
     }
   };
   const t = k => UI[lang][k] ?? UI.es[k] ?? k;
@@ -1439,7 +1439,7 @@
   /* ---------------------------------------------------------------
      12. Usuario (ficha de jugadora DS) y Chat (PictoChat)
      --------------------------------------------------------------- */
-  /* Trayectoria y premios (/trayectoria/): para quien busca el nombre de Sofía. El texto lo escribe tools/publicar.py con los datos de content.json */
+  /* Premios (/trayectoria/): para quien busca el nombre de Sofía. El texto lo escribe tools/publicar.py con los datos de content.json */
   function viewCareer() {
     showDS();
     screen(el.top, `<img class="fill cover" src="/assets/img/usuario-top.webp?v=160723f2" alt="${esc(S.name)}" draggable="false">`, 'img-scr user-top');
