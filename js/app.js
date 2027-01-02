@@ -1417,7 +1417,7 @@
   addEventListener('resize', () => { if (el.viewer.open && V.mode === 'single') fitImage(); });
 
   // --- galería de dirección de arte (orden y filas en content.json) ---
-  const galleryItems = () => C.gallery.flat().map(g => ({ id: g.id, src: `/assets/img/galeria/${g.id}.webp?v=be36cc3f`, full: `/assets/img/galeria/full/${g.id}.webp?v=be36cc3f`, w: g.w, h: g.h, alt: tx(g.alt) }));
+  const galleryItems = () => C.gallery.flat().map(g => ({ id: g.id, src: `/assets/img/galeria/${g.id}.webp?v=ffaeb4d4`, full: `/assets/img/galeria/full/${g.id}.webp?v=ffaeb4d4`, w: g.w, h: g.h, alt: tx(g.alt) }));
   function openGallery(opener) { V.gridScroll = 0; openViewerShell('grid', opener); showGrid(); }
   function showGrid() {
     V.mode = 'grid'; el.viewer.dataset.mode = 'grid'; V.fromGrid = false;
@@ -1427,7 +1427,7 @@
     el.vBody.innerHTML = `<div class="gallery">${C.gallery.map(row => `<div class="g-row${row.length > 1 ? ' pair' : ''}">${row.map(g => {
       const i = n++;
       return `<button type="button" class="g-item" data-g="${i}" style="flex:${(g.w / g.h).toFixed(4)} 1 0;--r:${(g.w / g.h).toFixed(4)}" aria-label="${esc(tx(g.alt))}">
-        <img src="/assets/img/galeria/${g.id}.webp?v=be36cc3f" srcset="/assets/img/galeria/${g.id}.webp?v=be36cc3f ${Math.round(g.w * Math.min(1, 1100 / Math.max(g.w, g.h)))}w, /assets/img/galeria/full/${g.id}.webp?v=be36cc3f ${g.w}w" sizes="${row.length > 1 ? '(max-width: 640px) 94vw, 50vw' : '(max-width: 640px) 94vw, 75vw'}" alt="${esc(tx(g.alt))}" loading="lazy" decoding="async" width="${g.w}" height="${g.h}"></button>`;
+        <img src="/assets/img/galeria/${g.id}.webp?v=ffaeb4d4" srcset="/assets/img/galeria/${g.id}.webp?v=ffaeb4d4 ${Math.round(g.w * Math.min(1, 1100 / Math.max(g.w, g.h)))}w, /assets/img/galeria/full/${g.id}.webp?v=ffaeb4d4 ${g.w}w" sizes="${row.length > 1 ? '(max-width: 640px) 94vw, 50vw' : '(max-width: 640px) 94vw, 75vw'}" alt="${esc(tx(g.alt))}" loading="lazy" decoding="async" width="${g.w}" height="${g.h}"></button>`;
     }).join('')}</div>`).join('')}</div>`;
     requestAnimationFrame(() => { el.vBody.scrollTop = V.gridScroll || 0; });
     $$('.g-item', el.vBody).forEach(b => b.addEventListener('click', () => {
